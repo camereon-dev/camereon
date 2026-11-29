@@ -15,8 +15,11 @@ Issue に目的と完了条件を書き、タスクごとのブランチで開�
 PR には変更内容、確認方法、未確認の環境を記載する。別メンバー 1 人以上がレビューし、PR の解析・画面テストが成功したら `main` へ取り込む。
 `main` へのマージ後はベータ版を自動公開する。[ベータ版の運用](docs/beta-releases.md) を確認する。
 
-`lib/app.dart` はテーマとアプリの入口、`lib/features/` は機能ごとの画面を置く。
-画像処理・保存は画面から切り離してテストできる形にする。
+コードの層の分け方（`core/`・`services/`・`ui/`・`features/`）と写真の処理の流れは [アーキテクチャ](docs/architecture.md) を参照する。
+層の向きは `test/architecture_test.dart` が検査する。
+
+Claude Code を使う場合は、リポジトリの `.claude/skills/` にある skill が自動で使われる。
+`camereon-architecture` はコードの置き場所と守る不変条件、`camereon-pr-workflow` はブランチから PR・実機確認・マージまでの手順をまとめている。決まりを変えたら skill と `docs/architecture.md` も一緒に更新する。
 
 機能をまたいで受け渡す型は `lib/core/photo/` に置く。
 
@@ -39,7 +42,8 @@ mise run check
 ```
 
 OS 固有の設定や依存を変更したら、Android の integration test とビルドも確認する。
-動作確認・デバッグはローカル（`mise run device-test`・`mise run apk`）で行う。
+実機での確認は、PR に自動で付く「Android 確認用 APK」のリンクから入れて行う（[ベータ版の運用](docs/beta-releases.md)）。エミュレーターでの確認は必須にしない。
+統合テストが必要なときはローカル（`mise run device-test`）で行う。
 `.github/workflows/mobile.yml` は静的解析・画面テストとベータ版の公開を行う。
 デモ APK は `.github/workflows/android-demo.yml` を手動実行する（ビルド設定を変える PR では自動実行）。
 端末上の起動テストは PR に `device-test` ラベルを付けるか、`.github/workflows/android-device-tests.yml` を手動実行する。

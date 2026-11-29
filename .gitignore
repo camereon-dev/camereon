@@ -58,3 +58,7 @@ dist/
 *.keystore
 android/key.properties
 .private/
+
+# Claude Code: チームで共有するのは .claude/skills/ だけ
+.claude/worktrees/
+.claude/settings.local.json
