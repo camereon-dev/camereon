@@ -47,6 +47,8 @@ void main() {
       await tester.pumpWidget(const CamereonApp());
       await tester.pumpAndSettle();
       expect(find.text('カメラが見つかりません'), findsOneWidget);
+      await tester.tap(find.byTooltip('メニュー'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('サンプルで試す'));
       await tester.pumpAndSettle();
       final candidates = tester
@@ -75,7 +77,8 @@ void main() {
       expect(find.text('写真を保存しました'), findsOneWidget);
       await tester.tap(find.text('もう一枚'));
       await tester.pumpAndSettle();
-      expect(find.text('サンプルで試す'), findsOneWidget);
+      // The saved, redacted photo now sits on the library button.
+      expect(find.byKey(const ValueKey('library-thumbnail')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

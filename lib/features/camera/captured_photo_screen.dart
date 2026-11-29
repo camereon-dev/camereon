@@ -45,6 +45,7 @@ class CapturedPhotoScreen extends StatefulWidget {
     this.includeOtherCandidates = false,
     this.startWithConfirmation = false,
     this.sharer,
+    this.onSaved,
   });
 
   /// Captures first show the automatically redacted result before editing.
@@ -68,6 +69,9 @@ class CapturedPhotoScreen extends StatefulWidget {
   /// Builds the frosted preview of selected areas; tests pass [FrostedPreviewer.none].
   final FrostedPreviewer? previewer;
   final PhotoSharer? sharer;
+
+  /// Called with the redacted photo once it is in the photo library.
+  final ValueChanged<RedactedJpeg>? onSaved;
   @override
   State<CapturedPhotoScreen> createState() => _CapturedPhotoScreenState();
 }
@@ -641,6 +645,7 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
       _saved = result is SaveSucceeded;
       if (result case SaveFailed(:final reason)) _saveFailure = reason;
     });
+    if (_saved) widget.onSaved?.call(jpeg);
   }
 
   String get _status {

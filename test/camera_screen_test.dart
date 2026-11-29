@@ -128,9 +128,10 @@ void main() {
         });
     await tester.pumpWidget(const CamereonApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('写真を選ぶ'));
+    expect(find.text('写真を選ぶ'), findsNothing);
+    await tester.tap(find.byTooltip('写真を選んで編集'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('写真を選ぶ'));
+    await tester.tap(find.byTooltip('写真を選んで編集'));
     await tester.pumpAndSettle();
     expect(calls, 2);
     expect(find.text('撮り直す'), findsNothing);
@@ -367,6 +368,9 @@ void main() {
       );
       await tester.pumpWidget(const CamereonApp());
       await tester.pumpAndSettle();
+      expect(find.text('サンプルで試す'), findsNothing);
+      await tester.tap(find.byTooltip('メニュー'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('open-sample')));
       await tester.pump();
       // Asset loading and image normalization use real asynchronous IO/isolate work.
@@ -406,13 +410,10 @@ void main() {
       expect(find.text('編集を破棄しますか？'), findsOneWidget);
       await tester.tap(find.text('破棄する'));
       await tester.pumpAndSettle();
-      expect(find.text('サンプルで試す'), findsOneWidget);
-      expect(
-        tester
-            .widget<TextButton>(find.byKey(const ValueKey('open-sample')))
-            .onPressed,
-        isNotNull,
-      );
+      expect(find.byType(CapturedPhotoScreen), findsNothing);
+      await tester.tap(find.byTooltip('メニュー'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('open-sample')), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -434,6 +435,100 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('許可する'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('メニュー'));
+    await tester.pumpAndSettle();
+    expect(find.text('データ出典・ライセンス'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('縦長の画面ではプレビューを横幅いっぱいに切り取らず表示する', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    useCamera(FakeCameraPlatform());
+
+    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpAndSettle();
+
+    final preview = tester.getRect(find.byKey(const ValueKey('preview-0')));
+    // 1600x1200 sensor, upright: 3:4 at the full width, below the top bar.
+    expect(preview.width, 390);
+    expect(preview.height, closeTo(520, .01));
+    expect(preview.top, greaterThanOrEqualTo(64));
+    final shutter = tester.getRect(find.bySemanticsLabel('撮影する'));
+    expect(shutter.top, greaterThanOrEqualTo(preview.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('保存した写真を左下のボタンに表示し、そこから写真を選べる', (tester) async {
+    await tester.runAsync(() => PlaceNameDictionary.load());
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const ocr = MethodChannel('dev.camereon/japanese_ocr');
+    const saver = MethodChannel('dev.camereon/photo_saver');
+    messenger.setMockMethodCallHandler(ocr, (_) async => {'lines': []});
+    var saved = 0;
+    messenger.setMockMethodCallHandler(saver, (call) async {
+      saved++;
+      return 'saved';
+    });
+    var picks = 0;
+    messenger.setMockMethodCallHandler(picker, (call) async {
+      picks++;
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(ocr, null);
+      messenger.setMockMethodCallHandler(saver, null);
+    });
+    useCamera(FakeCameraPlatform(cameras: const []));
+
+    Future<void> pumpUntil(Finder finder) async {
+      for (var i = 0; i < 200 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await tester.pumpAndSettle();
+      expect(finder, findsWidgets);
+    }
+
+    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-thumbnail')), findsNothing);
+
+    await tester.tap(find.byTooltip('メニュー'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-sample')));
+    await tester.pump();
+    final save = find.text('写真に保存');
+    for (var i = 0; i < 200 && save.evaluate().isEmpty; i++) {
+      // Detection may still be running; confirm once it lets us.
+      final confirm = find.byTooltip('保存前に確認');
+      if (confirm.evaluate().isNotEmpty) {
+        await tester.tap(confirm, warnIfMissed: false);
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await pumpUntil(find.text('もう一枚'));
+    expect(saved, 1);
+
+    await tester.tap(find.text('もう一枚'));
+    await pumpUntil(find.byKey(const ValueKey('library-thumbnail')));
+    expect(find.byType(CapturedPhotoScreen), findsNothing);
+
+    await tester.tap(find.byTooltip('写真を選んで編集'));
+    await tester.pumpAndSettle();
+    expect(picks, 1);
     expect(tester.takeException(), isNull);
   });
 }
