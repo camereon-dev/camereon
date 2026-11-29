@@ -1,0 +1,106 @@
+name: PR APK
+
+# PR ごとに実機で試せる APK を配る。ベータ版とは別のアプリ ID
+# (dev.camereon.camereon.preview) で、公開用の固定鍵 (android/app/preview.p12) で署名するため、
+# ベータ版と共存し、同じ PR・別の PR のビルドで上書き更新できる。ベータ署名鍵は渡さない。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-apk-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build PR APK
+    # フォークからの PR には Release・コメントの権限がないため配らない
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-flutter
+        with:
+          android: 'true'
+      - name: Build preview APK
+        timeout-minutes: 10
+        env:
+          CAMEREON_PREVIEW: '1'
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          base="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)"
+          bash scripts/build-android-demo.sh \
+            --build-name="$base-pr$PR_NUMBER.$GITHUB_RUN_NUMBER" \
+            --build-number="$GITHUB_RUN_NUMBER" \
+            --target-platform android-arm64
+          name="camereon-pr$PR_NUMBER-$GITHUB_RUN_NUMBER-arm64.apk"
+          mkdir -p dist/pr
+          mv dist/camereon-demo.apk "dist/pr/$name"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: camereon-pr-apk
+          compression-level: 0
+          path: dist/pr/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish PR APK
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: camereon-pr-apk
+          path: dist/pr
+      - name: Replace the PR release and update the comment
+        run: |
+          tag="pr-$PR_NUMBER"
+          apk="$(ls dist/pr/*.apk)"
+          name="$(basename "$apk")"
+          gh release delete "$tag" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$tag" "$apk" --prerelease --target "$HEAD_SHA" \
+            --title "PR #$PR_NUMBER の確認用 APK" \
+            --notes "PR #$PR_NUMBER (${HEAD_SHA::7}) の確認用ビルド。PR を閉じると削除します。"
+          url="https://github.com/$GH_REPO/releases/download/$tag/$name"
+          marker='<!-- camereon-pr-apk -->'
+          body="$marker
+          ### 📱 Android 確認用 APK
+          **[$name をダウンロード]($url)**
+
+          コミット \`${HEAD_SHA::7}\` / ビルド #$GITHUB_RUN_NUMBER
+
+          アプリ名は「camereon PR」。ベータ版とは別アプリとして入り、次の PR のビルドで上書き更新できます。"
+          id="$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n1)"
+          if [ -n "$id" ]; then
+            gh api "repos/$GH_REPO/issues/comments/$id" -X PATCH -f body="$body" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body "$body"
+          fi
+
+  cleanup:
+    name: Remove PR APK
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh release delete "pr-${{ github.event.pull_request.number }}" --yes --cleanup-tag || true

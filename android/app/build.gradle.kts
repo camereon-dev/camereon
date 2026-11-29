@@ -7,6 +7,9 @@ plugins {
 val betaKeystorePath = System.getenv("CAMEREON_BETA_KEYSTORE")
 val betaPassword = System.getenv("CAMEREON_BETA_PASSWORD")
 val isBetaBuild = !betaKeystorePath.isNullOrBlank()
+// PR preview APKs: a separate app ID signed with a deliberately public key
+// (preview.p12), so every PR build updates in place next to the beta.
+val isPreviewBuild = !isBetaBuild && System.getenv("CAMEREON_PREVIEW") == "1"
 
 if (isBetaBuild) {
     require(!betaPassword.isNullOrBlank()) { "Beta signing password is required" }
@@ -38,10 +41,12 @@ android {
     defaultConfig {
         // Keep the demo separate from a future production app.
         applicationId = when {
+            isPreviewBuild -> "dev.camereon.camereon.preview"
             else -> "dev.camereon.camereon.demo"
         }
         manifestPlaceholders["appName"] = when {
             isBetaBuild -> "camereon beta"
+            isPreviewBuild -> "camereon PR"
             else -> "camereon demo"
         }
         // You can update the following values to match your application needs.
@@ -72,12 +77,28 @@ android {
                 storeType = "PKCS12"
             }
         }
+        if (isPreviewBuild) {
+            create("preview") {
+                // Not a secret: anyone may sign this test-only app ID.
+                storeFile = file("preview.p12")
+                storePassword = "camereon-preview"
+                keyAlias = "camereon-preview"
+                keyPassword = "camereon-preview"
+                storeType = "PKCS12"
+            }
+        }
     }
 
     buildTypes {
         release {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(if (isBetaBuild) "beta" else "debug")
+            signingConfig = signingConfigs.getByName(
+                when {
+                    isBetaBuild -> "beta"
+                    isPreviewBuild -> "preview"
+                    else -> "debug"
+                }
+            )
         }
     }
 }
