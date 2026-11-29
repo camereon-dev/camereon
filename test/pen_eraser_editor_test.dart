@@ -27,7 +27,6 @@ void main() {
       processor,
       editor.FakeSaver(),
       addresses: addresses ?? (editor.FakeDetector()..candidates.add(address)),
-      includeOtherCandidates: false,
       settle: settle,
     );
     return processor;

@@ -140,14 +140,11 @@ Future<void> open(
   WidgetTester tester,
   FakeProcessor processor,
   FakeSaver saver, {
-  RegionDetector? texts,
-  RegionDetector? objects,
   PhotoFaceDetector? faces,
   PhotoSharer? sharer,
   bool settle = true,
   List<RegionCandidate> Function(SourcePhoto)? initialCandidates,
   RegionDetector? addresses,
-  bool includeOtherCandidates = true,
   Set<CandidateKind>? autoHideKinds,
 }) async {
   await tester.pumpWidget(
@@ -156,13 +153,10 @@ Future<void> open(
         photo: XFile.fromData(processor.source.bytes),
         processor: processor,
         saver: saver,
-        detector: texts ?? NoRegions(),
-        objectDetector: objects ?? NoRegions(),
         faceDetector: faces ?? NoFaces(),
         previewer: const FrostedPreviewer.none(),
         initialCandidates: initialCandidates,
         addressDetector: addresses ?? NoRegions(),
-        includeOtherCandidates: includeOtherCandidates,
         autoHideKinds: autoHideKinds ?? const AppSettings().autoHideKinds,
         sharer: sharer ?? FakeSharer(),
       ),

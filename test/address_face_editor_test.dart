@@ -40,21 +40,14 @@ void main() {
       final faces = Faces();
       final processor = editor.FakeProcessor(200, 100);
       final saver = editor.FakeSaver();
-      final texts = editor.FakeDetector();
-      final objects = editor.FakeDetector();
       await editor.open(
         tester,
         processor,
         saver,
         addresses: addresses,
         faces: faces,
-        texts: texts,
-        objects: objects,
-        includeOtherCandidates: false,
       );
       expect(faces.calls, 1);
-      expect(texts.calls, 0);
-      expect(objects.calls, 0);
       expect(
         editor.painter(tester).regions,
         unorderedEquals([address.region, faces.candidates.single.region]),
@@ -83,7 +76,6 @@ void main() {
       processor,
       editor.FakeSaver(),
       faces: faces,
-      includeOtherCandidates: false,
       settle: false,
     );
     await tester.tap(find.byTooltip('写真に保存'));
@@ -111,7 +103,6 @@ void main() {
       editor.FakeSaver(),
       addresses: editor.FakeDetector()..candidates.add(address),
       faces: faces,
-      includeOtherCandidates: false,
     );
     await editor.tapPixel(tester, const Offset(50, 30));
     faces.fail = false;

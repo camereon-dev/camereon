@@ -30,11 +30,17 @@ void main() {
       final texts = editor.FakeDetector()
         ..candidates.add(
           editor.candidate(
-            CandidateKind.text,
+            CandidateKind.address,
             const Rect.fromLTRB(90, 45, 110, 55),
           ),
         );
-      await editor.open(tester, processor, editor.FakeSaver(), texts: texts);
+      await editor.open(
+        tester,
+        processor,
+        editor.FakeSaver(),
+        addresses: texts,
+        autoHideKinds: const {},
+      );
       final before = tester.getRect(find.bySemanticsLabel('撮影した写真'));
       final first = await tester.startGesture(
         before.center - const Offset(30, 0),
@@ -63,11 +69,11 @@ void main() {
     'dense text taps prefer the touched frame over a smaller nearby frame',
     (tester) async {
       final a = editor.candidate(
-        CandidateKind.text,
+        CandidateKind.address,
         const Rect.fromLTRB(40, 40, 100, 50),
       );
       final b = editor.candidate(
-        CandidateKind.text,
+        CandidateKind.address,
         const Rect.fromLTRB(50, 51, 60, 54),
       );
       final texts = editor.FakeDetector()..candidates.addAll([a, b]);
@@ -75,7 +81,8 @@ void main() {
         tester,
         editor.FakeProcessor(200, 100),
         editor.FakeSaver(),
-        texts: texts,
+        addresses: texts,
+        autoHideKinds: const {},
       );
       await editor.tapPixel(tester, const Offset(55, 49));
       expect(editor.overlay(tester).selectedCandidates, {a});
@@ -92,7 +99,7 @@ void main() {
       final texts = editor.FakeDetector()
         ..candidates.add(
           editor.candidate(
-            CandidateKind.text,
+            CandidateKind.address,
             const Rect.fromLTRB(20, 20, 80, 60),
           ),
         );
@@ -100,11 +107,12 @@ void main() {
         tester,
         editor.FakeProcessor(200, 100),
         editor.FakeSaver(),
-        texts: texts,
+        addresses: texts,
+        autoHideKinds: const {},
       );
       SemanticsNode? target;
       void visit(SemanticsNode node) {
-        if (node.getSemanticsData().label == '文字の候補 1') target = node;
+        if (node.getSemanticsData().label == '住所の候補 1') target = node;
         node.visitChildren((child) {
           visit(child);
           return true;
@@ -133,7 +141,8 @@ void main() {
       tester,
       editor.FakeProcessor(200, 100),
       editor.FakeSaver(),
-      texts: texts,
+      addresses: texts,
+      autoHideKinds: const {},
       settle: false,
     );
     // Settling would time out if the scan ticker still repeated.
@@ -150,41 +159,36 @@ void main() {
     );
   });
 
-  testWidgets(
-    'all detectors start automatically and ONNX scans stay sequential',
-    (tester) async {
-      final faces = CountingFaces([]);
-      final texts = editor.FakeDetector();
-      final objects = editor.FakeDetector()
-        ..pending = Completer<RegionDetection>();
-      await editor.open(
-        tester,
-        editor.FakeProcessor(200, 100),
-        editor.FakeSaver(),
-        faces: faces,
-        texts: texts,
-        objects: objects,
-        settle: false,
-      );
-      expect((faces.calls, texts.calls, objects.calls), (1, 0, 1));
-      expect(
-        tester.widget<PhotoScanEffect>(find.byType(PhotoScanEffect)).active,
-        isTrue,
-      );
-      await tester.pump(const Duration(seconds: 3));
-      expect(find.bySemanticsLabel('検出中'), findsOneWidget);
-      objects.pending!.complete(
-        RegionDetection(candidates: objects.candidates),
-      );
-      await tester.pumpAndSettle();
-      expect((faces.calls, texts.calls, objects.calls), (1, 1, 1));
-      expect(
-        tester.widget<PhotoScanEffect>(find.byType(PhotoScanEffect)).active,
-        isFalse,
-      );
-      expect(editor.painter(tester).regions, isEmpty);
-    },
-  );
+  testWidgets('face and text detection start together and gate editing', (
+    tester,
+  ) async {
+    final faces = CountingFaces([]);
+    final addresses = editor.FakeDetector()
+      ..pending = Completer<RegionDetection>();
+    await editor.open(
+      tester,
+      editor.FakeProcessor(200, 100),
+      editor.FakeSaver(),
+      faces: faces,
+      addresses: addresses,
+      autoHideKinds: const {},
+      settle: false,
+    );
+    expect((faces.calls, addresses.calls), (1, 1));
+    expect(
+      tester.widget<PhotoScanEffect>(find.byType(PhotoScanEffect)).active,
+      isTrue,
+    );
+    await tester.pump(const Duration(seconds: 3));
+    expect(find.bySemanticsLabel('検出中'), findsOneWidget);
+    addresses.pending!.complete(RegionDetection(candidates: const []));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<PhotoScanEffect>(find.byType(PhotoScanEffect)).active,
+      isFalse,
+    );
+    expect(editor.painter(tester).regions, isEmpty);
+  });
 
   testWidgets('deferred loading starts when the app resumes', (tester) async {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
@@ -194,60 +198,56 @@ void main() {
       ),
     );
     final faces = CountingFaces([]);
-    final texts = editor.FakeDetector();
-    final objects = editor.FakeDetector();
+    final addresses = editor.FakeDetector();
     await editor.open(
       tester,
       editor.FakeProcessor(200, 100),
       editor.FakeSaver(),
       faces: faces,
-      texts: texts,
-      objects: objects,
+      addresses: addresses,
     );
-    expect((faces.calls, texts.calls, objects.calls), (0, 0, 0));
+    expect((faces.calls, addresses.calls), (0, 0));
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect((faces.calls, texts.calls, objects.calls), (1, 1, 1));
+    expect((faces.calls, addresses.calls), (1, 1));
   });
 
-  testWidgets(
-    'nested face/screen and the outer person frame toggle independently',
-    (tester) async {
-      final faceRegion = editor.region(const Rect.fromLTRB(40, 20, 80, 55));
-      final person = editor.candidate(
-        CandidateKind.person,
-        const Rect.fromLTRB(10, 5, 190, 95),
-      );
-      final screen = editor.candidate(
-        CandidateKind.screen,
-        const Rect.fromLTRB(100, 45, 165, 80),
-      );
-      final objects = editor.FakeDetector()
-        ..candidates.addAll([person, screen]);
-      await editor.open(
-        tester,
-        editor.FakeProcessor(200, 100),
-        editor.FakeSaver(),
-        faces: CountingFaces([FaceCandidate('one', faceRegion)]),
-        objects: objects,
-      );
-      await editor.tapPixel(tester, const Offset(60, 35));
-      expect(editor.painter(tester).regions, [faceRegion]);
-      await editor.tapPixel(tester, const Offset(130, 60));
-      await editor.tapPixel(tester, const Offset(12, 50));
-      expect(
-        editor.painter(tester).regions,
-        containsAll([faceRegion, screen.region, person.region]),
-      );
-      await editor.tapPixel(tester, const Offset(130, 60));
-      expect(
-        editor.painter(tester).regions,
-        containsAll([faceRegion, person.region]),
-      );
-      await editor.tapText(tester, '取り消す');
-      expect(editor.painter(tester).regions, contains(screen.region));
-    },
-  );
+  testWidgets('nested face/number and the outer address frame toggle '
+      'independently', (tester) async {
+    final faceRegion = editor.region(const Rect.fromLTRB(40, 20, 80, 55));
+    final outer = editor.candidate(
+      CandidateKind.address,
+      const Rect.fromLTRB(10, 5, 190, 95),
+    );
+    final inner = editor.candidate(
+      CandidateKind.phone,
+      const Rect.fromLTRB(100, 45, 165, 80),
+    );
+    final addresses = editor.FakeDetector()..candidates.addAll([outer, inner]);
+    await editor.open(
+      tester,
+      editor.FakeProcessor(200, 100),
+      editor.FakeSaver(),
+      faces: CountingFaces([FaceCandidate('one', faceRegion)]),
+      addresses: addresses,
+      autoHideKinds: const {},
+    );
+    await editor.tapPixel(tester, const Offset(60, 35));
+    expect(editor.painter(tester).regions, [faceRegion]);
+    await editor.tapPixel(tester, const Offset(130, 60));
+    await editor.tapPixel(tester, const Offset(12, 50));
+    expect(
+      editor.painter(tester).regions,
+      containsAll([faceRegion, inner.region, outer.region]),
+    );
+    await editor.tapPixel(tester, const Offset(130, 60));
+    expect(
+      editor.painter(tester).regions,
+      containsAll([faceRegion, outer.region]),
+    );
+    await editor.tapText(tester, '取り消す');
+    expect(editor.painter(tester).regions, contains(inner.region));
+  });
 
   testWidgets(
     'kind chips hide or show every frame of a kind in a single undo step',
@@ -256,11 +256,11 @@ void main() {
       final texts = editor.FakeDetector()
         ..candidates.addAll([
           editor.candidate(
-            CandidateKind.text,
+            CandidateKind.address,
             const Rect.fromLTRB(110, 10, 180, 30),
           ),
           editor.candidate(
-            CandidateKind.text,
+            CandidateKind.address,
             const Rect.fromLTRB(110, 60, 180, 80),
           ),
         ]);
@@ -269,7 +269,8 @@ void main() {
         tester,
         processor,
         editor.FakeSaver(),
-        texts: texts,
+        addresses: texts,
+        autoHideKinds: const {},
         faces: CountingFaces([FaceCandidate('one', faceRegion)]),
       );
       Future<void> chip(String kind) async {
@@ -280,18 +281,18 @@ void main() {
       Finder count(CandidateKind kind, String text) =>
           find.descendant(of: editor.kindChip(kind), matching: find.text(text));
       expect(count(CandidateKind.face, '1'), findsOneWidget);
-      expect(count(CandidateKind.text, '2'), findsOneWidget);
-      await chip('text');
+      expect(count(CandidateKind.address, '2'), findsOneWidget);
+      await chip('address');
       expect(editor.painter(tester).regions, [
         texts.candidates[0].region,
         texts.candidates[1].region,
       ]);
       // Tapping one frame off leaves a partial count on the chip.
       await editor.tapPixel(tester, const Offset(140, 70));
-      expect(count(CandidateKind.text, '1/2'), findsOneWidget);
-      await chip('text');
+      expect(count(CandidateKind.address, '1/2'), findsOneWidget);
+      await chip('address');
       expect(editor.painter(tester).regions.length, 2);
-      await chip('text');
+      await chip('address');
       expect(editor.painter(tester).regions, isEmpty);
       await chip('all');
       expect(editor.painter(tester).regions.length, 3);

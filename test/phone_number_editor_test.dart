@@ -28,7 +28,6 @@ void main() {
         tester,
         processor,
         saver,
-        includeOtherCandidates: false,
         addresses: editor.FakeDetector()
           ..candidates.addAll([address, phone, optional]),
       );
@@ -71,7 +70,6 @@ void main() {
       tester,
       editor.FakeProcessor(200, 100),
       editor.FakeSaver(),
-      includeOtherCandidates: false,
       addresses: detector,
     );
     await editor.tapPixel(tester, phone.region.toRect().center);
@@ -95,7 +93,6 @@ void main() {
       tester,
       processor,
       saver,
-      includeOtherCandidates: false,
       addresses: editor.FakeDetector()
         ..candidates.addAll([address, phone, optional]),
     );
@@ -113,7 +110,6 @@ void main() {
         tester,
         processor,
         editor.FakeSaver(),
-        includeOtherCandidates: false,
         autoHideKinds: {CandidateKind.address, CandidateKind.face},
         addresses: editor.FakeDetector()
           ..candidates.addAll([address, phone, optional]),

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:camereon/core/photo/android_photo_saver.dart';
+import 'package:camereon/core/photo/method_channel_photo_saver.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:flutter/services.dart';
@@ -27,7 +27,7 @@ void main() {
       return 'saved';
     });
 
-    final result = await AndroidPhotoSaver(channel: channel).save(jpeg);
+    final result = await MethodChannelPhotoSaver(channel: channel).save(jpeg);
 
     expect(result, isA<SaveSucceeded>());
   });
@@ -38,7 +38,7 @@ void main() {
       (_) async => 'permissionDenied',
     );
 
-    final result = await AndroidPhotoSaver(channel: channel).save(jpeg);
+    final result = await MethodChannelPhotoSaver(channel: channel).save(jpeg);
 
     expect(result, isA<SaveFailed>());
     expect((result as SaveFailed).reason, SaveFailureReason.permissionDenied);
@@ -51,7 +51,7 @@ void main() {
       calls++;
       return pending.future;
     });
-    final saver = AndroidPhotoSaver(channel: channel);
+    final saver = MethodChannelPhotoSaver(channel: channel);
     final first = saver.save(jpeg);
     expect(await saver.save(jpeg), isA<SaveFailed>());
     pending.complete('saved');
@@ -64,7 +64,7 @@ void main() {
     test('does not claim success for $status', () async {
       messenger.setMockMethodCallHandler(channel, (_) async => status);
       expect(
-        await AndroidPhotoSaver(channel: channel).save(jpeg),
+        await MethodChannelPhotoSaver(channel: channel).save(jpeg),
         isA<SaveFailed>(),
       );
     });
@@ -72,14 +72,15 @@ void main() {
 
   test('missing plugin and permission exceptions map to failure', () async {
     expect(
-      await AndroidPhotoSaver(channel: channel).save(jpeg),
+      await MethodChannelPhotoSaver(channel: channel).save(jpeg),
       isA<SaveFailed>(),
     );
     messenger.setMockMethodCallHandler(channel, (_) async {
       throw PlatformException(code: 'permissionDenied');
     });
-    final result =
-        await AndroidPhotoSaver(channel: channel).save(jpeg) as SaveFailed;
+    final result = await MethodChannelPhotoSaver(
+      channel: channel,
+    ).save(jpeg) as SaveFailed;
     expect(result.reason, SaveFailureReason.permissionDenied);
   });
 
@@ -88,7 +89,7 @@ void main() {
       fail('must not invoke platform');
     });
     expect(
-      await AndroidPhotoSaver(channel: channel)
+      await MethodChannelPhotoSaver(channel: channel)
           .save(RedactedJpeg(bytes: Uint8List(0), width: 1, height: 1)),
       isA<SaveFailed>(),
     );
@@ -99,7 +100,7 @@ void main() {
       throw PlatformException(code: 'storageError');
     });
 
-    final result = await AndroidPhotoSaver(channel: channel).save(jpeg);
+    final result = await MethodChannelPhotoSaver(channel: channel).save(jpeg);
 
     expect(result, isA<SaveFailed>());
     expect((result as SaveFailed).reason, SaveFailureReason.failed);

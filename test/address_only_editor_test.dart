@@ -34,7 +34,6 @@ void main() {
       processor,
       saver,
       addresses: editor.FakeDetector()..candidates.addAll(candidates),
-      includeOtherCandidates: false,
     );
     expect(editor.overlay(tester).selectedCandidates, candidates.toSet());
     await editor.tapPixel(tester, const Offset(40, 20));
@@ -69,7 +68,6 @@ void main() {
       processor,
       saver,
       addresses: editor.FakeDetector()..candidates.addAll(candidates),
-      includeOtherCandidates: false,
     );
     expect(editor.overlay(tester).selectedCandidates, candidates.toSet());
     // Reveal only the city; the town, aza, lot and trailing text remain masked.
@@ -95,13 +93,7 @@ void main() {
       final detector = editor.FakeDetector()..candidates.addAll(candidates);
       final processor = editor.FakeProcessor(200, 100);
       final saver = editor.FakeSaver();
-      await editor.open(
-        tester,
-        processor,
-        saver,
-        addresses: detector,
-        includeOtherCandidates: false,
-      );
+      await editor.open(tester, processor, saver, addresses: detector);
       expect(editor.overlay(tester).selectedCandidates, candidates.toSet());
       await editor.tapPixel(tester, const Offset(45, 47));
       expect(editor.overlay(tester).selectedCandidates, {
@@ -130,30 +122,14 @@ void main() {
       ..candidates.addAll([
         address,
         editor.candidate(
-          CandidateKind.text,
-          const Rect.fromLTRB(110, 20, 190, 40),
-        ),
-        editor.candidate(
           CandidateKind.face,
           const Rect.fromLTRB(110, 50, 190, 90),
         ),
       ]);
-    final texts = editor.FakeDetector();
-    final objects = editor.FakeDetector();
     final processor = editor.FakeProcessor(200, 100);
     final saver = editor.FakeSaver();
-    await editor.open(
-      tester,
-      processor,
-      saver,
-      addresses: detector,
-      texts: texts,
-      objects: objects,
-      includeOtherCandidates: false,
-    );
+    await editor.open(tester, processor, saver, addresses: detector);
     expect(detector.calls, 1);
-    expect(texts.calls, 0);
-    expect(objects.calls, 0);
     expect(editor.overlay(tester).candidates, [address]);
     expect(editor.painter(tester).regions, [address.region]);
     await editor.tapPixel(tester, const Offset(50, 30));
@@ -179,7 +155,6 @@ void main() {
       processor,
       editor.FakeSaver(),
       addresses: detector,
-      includeOtherCandidates: false,
       settle: false,
     );
     await tester.tap(find.byTooltip('写真に保存'));

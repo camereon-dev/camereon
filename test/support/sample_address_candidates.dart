@@ -1,8 +1,8 @@
 import 'dart:ui';
 
-import '../../core/detection/region_detector.dart';
-import '../../core/photo/hide_region.dart';
-import '../../core/photo/photo_images.dart';
+import 'package:camereon/core/detection/region_detector.dart';
+import 'package:camereon/core/photo/hide_region.dart';
+import 'package:camereon/core/photo/photo_images.dart';
 
 /// Mock only for parcel_ja.png (640 x 640), based on its synthetic ground truth.
 /// This is not address detection and must not be used with arbitrary photos.

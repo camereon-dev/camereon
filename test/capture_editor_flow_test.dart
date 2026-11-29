@@ -42,7 +42,6 @@ void main() {
       processor,
       saver,
       addresses: editor.FakeDetector()..candidates.addAll(candidates),
-      includeOtherCandidates: false,
     );
     // No confirmation step: the editor is the result.
     expect(editor.overlay(tester).selectedCandidates, candidates.toSet());
@@ -65,7 +64,6 @@ void main() {
       processor,
       editor.FakeSaver(),
       addresses: detector,
-      includeOtherCandidates: false,
       settle: false,
     );
     expect(find.byType(CandidateOverlay), findsNothing);
@@ -96,14 +94,7 @@ void main() {
     final processor = editor.FakeProcessor(200, 100);
     final saver = editor.FakeSaver();
     final faces = _PendingFaces();
-    await editor.open(
-      tester,
-      processor,
-      saver,
-      faces: faces,
-      includeOtherCandidates: false,
-      settle: false,
-    );
+    await editor.open(tester, processor, saver, faces: faces, settle: false);
     expect(find.bySemanticsLabel('検出中'), findsOneWidget);
 
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
@@ -126,13 +117,7 @@ void main() {
     final addresses = editor.FakeDetector()..partial = true;
     final processor = editor.FakeProcessor(200, 100);
     final saver = editor.FakeSaver();
-    await editor.open(
-      tester,
-      processor,
-      saver,
-      addresses: addresses,
-      includeOtherCandidates: false,
-    );
+    await editor.open(tester, processor, saver, addresses: addresses);
     await editor.tapText(tester, '写真に保存');
     await editor.tapText(tester, 'このまま保存');
     expect(processor.received, isEmpty);
@@ -159,7 +144,6 @@ void main() {
       processor,
       saver,
       addresses: editor.FakeDetector()..candidates.add(address),
-      includeOtherCandidates: false,
     );
     await editor.tapText(tester, '写真に保存');
     expect(find.textContaining('加工できませんでした'), findsOneWidget);
@@ -179,7 +163,6 @@ void main() {
       editor.FakeProcessor(200, 100),
       editor.FakeSaver(),
       addresses: editor.FakeDetector()..candidates.add(address),
-      includeOtherCandidates: false,
     );
     // Automatic masks alone can be recomputed: no question.
     await tester.binding.handlePopRoute();
@@ -195,7 +178,6 @@ void main() {
       editor.FakeProcessor(200, 100),
       editor.FakeSaver(),
       addresses: editor.FakeDetector()..candidates.add(address),
-      includeOtherCandidates: false,
     );
     await editor.tapPixel(tester, const Offset(45, 30));
     await editor.tapText(tester, '撮り直す');

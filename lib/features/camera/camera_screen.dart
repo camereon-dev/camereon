@@ -250,9 +250,7 @@ class _CameraScreenState extends State<CameraScreen>
     if (_isCapturing) return;
     setState(() => _isCapturing = true);
     try {
-      final data = await rootBundle.load(
-        'tools/vlm-eval/fixtures/parcel_ja.png',
-      );
+      final data = await rootBundle.load('assets/sample/parcel_ja.png');
       if (!mounted) return;
       await _editPhoto(
         XFile.fromData(

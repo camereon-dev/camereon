@@ -20,7 +20,14 @@ void main() {
     final processor = editor.FakeProcessor(200, 100);
     final saver = editor.FakeSaver();
     final faces = ControlledFaces();
-    await editor.open(tester, processor, saver, faces: faces, settle: false);
+    await editor.open(
+      tester,
+      processor,
+      saver,
+      faces: faces,
+      autoHideKinds: const {},
+      settle: false,
+    );
     final r = editor.region(const Rect.fromLTRB(20, 20, 60, 60));
     faces.result.complete([FaceCandidate('one', r)]);
     await tester.pumpAndSettle();
@@ -35,25 +42,23 @@ void main() {
     expect(saver.calls, 1);
   });
 
-  testWidgets('saving while face detection runs ignores late faces', (
+  testWidgets('saving waits for face detection, then hides the late face', (
     tester,
   ) async {
     final processor = editor.FakeProcessor(200, 100);
+    final saver = editor.FakeSaver();
     final faces = ControlledFaces();
-    await editor.open(
-      tester,
-      processor,
-      editor.FakeSaver(),
-      faces: faces,
-      settle: false,
-    );
-    await tester.tap(find.byTooltip('写真に保存'));
+    await editor.open(tester, processor, saver, faces: faces, settle: false);
+    // Nothing is written while a face could still be missing its mask.
+    await tester.tap(find.byTooltip('写真に保存'), warnIfMissed: false);
+    await tester.pump();
+    expect(saver.calls, 0);
+    final face = editor.region(const Rect.fromLTRB(20, 20, 60, 60));
+    faces.result.complete([FaceCandidate('late', face)]);
     await tester.pumpAndSettle();
-    faces.result.complete([
-      FaceCandidate('late', editor.region(const Rect.fromLTRB(20, 20, 60, 60))),
-    ]);
-    await tester.pumpAndSettle();
-    expect(processor.received, isEmpty);
-    expect(editor.overlay(tester).candidates, isEmpty);
+    expect(editor.painter(tester).regions, [face]);
+    await editor.tapText(tester, '写真に保存');
+    expect(processor.received, [face]);
+    expect(saver.calls, 1);
   });
 }

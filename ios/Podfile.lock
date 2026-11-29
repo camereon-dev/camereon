@@ -49,11 +49,6 @@ PODS:
     - nanopb/encode (= 3.30910.0)
   - nanopb/decode (3.30910.0)
   - nanopb/encode (3.30910.0)
-  - onnxruntime-c (1.24.3)
-  - onnxruntime-objc (1.24.3):
-    - onnxruntime-objc/Core (= 1.24.3)
-  - onnxruntime-objc/Core (1.24.3):
-    - onnxruntime-c (= 1.24.3)
   - PromisesObjC (2.4.1)
 
 DEPENDENCIES:
@@ -61,7 +56,6 @@ DEPENDENCIES:
   - Flutter (from `Flutter`)
   - GoogleMLKit/FaceDetection (= 8.0.0)
   - integration_test (from `.symlinks/plugins/integration_test/ios`)
-  - onnxruntime-objc (= 1.24.3)
 
 SPEC REPOS:
   trunk:
@@ -75,8 +69,6 @@ SPEC REPOS:
     - MLKitFaceDetection
     - MLKitVision
     - nanopb
-    - onnxruntime-c
-    - onnxruntime-objc
     - PromisesObjC
 
 EXTERNAL SOURCES:
@@ -101,10 +93,8 @@ SPEC CHECKSUMS:
   MLKitFaceDetection: d50aff1a44aa9a4e95f7e208298a3ce40b68f9f8
   MLKitVision: fa8dea9012ac59497c79ddbe9ebf32051047ac4c
   nanopb: fad817b59e0457d11a5dfbde799381cd727c1275
-  onnxruntime-c: 4a1a1a81da2087869dc9b6357f182952db2df29c
-  onnxruntime-objc: f9310465f0a284682811d071b7eb8e93f10517b8
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
 
-PODFILE CHECKSUM: 096987a48aecc5f19f993c3c72de02ac809064b4
+PODFILE CHECKSUM: 48dc7199a4c218b3d610d75c8460f6f68c51f23c
 
 COCOAPODS: 1.17.0

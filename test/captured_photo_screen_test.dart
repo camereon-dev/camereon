@@ -16,9 +16,15 @@ void main() {
       final texts = FakeDetector()
         ..partial = true
         ..candidates.add(
-          candidate(CandidateKind.text, const Rect.fromLTRB(20, 20, 80, 60)),
+          candidate(CandidateKind.address, const Rect.fromLTRB(20, 20, 80, 60)),
         );
-      await open(tester, FakeProcessor(200, 100), FakeSaver(), texts: texts);
+      await open(
+        tester,
+        FakeProcessor(200, 100),
+        FakeSaver(),
+        addresses: texts,
+        autoHideKinds: const {},
+      );
       expect(find.byTooltip('一部を検出できませんでした'), findsOneWidget);
       await tapPixel(tester, const Offset(50, 40));
       final selected = painter(tester).regions.single;
@@ -64,9 +70,15 @@ void main() {
         ..result = const SaveFailed(SaveFailureReason.permissionDenied);
       final texts = FakeDetector()
         ..candidates.add(
-          candidate(CandidateKind.text, const Rect.fromLTRB(20, 20, 80, 60)),
+          candidate(CandidateKind.address, const Rect.fromLTRB(20, 20, 80, 60)),
         );
-      await open(tester, processor, saver, texts: texts);
+      await open(
+        tester,
+        processor,
+        saver,
+        addresses: texts,
+        autoHideKinds: const {},
+      );
       await tapPixel(tester, const Offset(50, 40));
       final selected = painter(tester).regions.single;
       await tapText(tester, '写真に保存');
@@ -98,9 +110,15 @@ void main() {
   testWidgets('close and system back protect selected edits', (tester) async {
     final texts = FakeDetector()
       ..candidates.add(
-        candidate(CandidateKind.text, const Rect.fromLTRB(20, 20, 80, 60)),
+        candidate(CandidateKind.address, const Rect.fromLTRB(20, 20, 80, 60)),
       );
-    await open(tester, FakeProcessor(200, 100), FakeSaver(), texts: texts);
+    await open(
+      tester,
+      FakeProcessor(200, 100),
+      FakeSaver(),
+      addresses: texts,
+      autoHideKinds: const {},
+    );
     await tapPixel(tester, const Offset(50, 40));
     await tapText(tester, '撮り直す');
     expect(find.text('編集を破棄しますか？'), findsOneWidget);
@@ -124,9 +142,15 @@ void main() {
     final processor = FakeProcessor(200, 100)..pending = Completer();
     final texts = FakeDetector()
       ..candidates.add(
-        candidate(CandidateKind.text, const Rect.fromLTRB(20, 20, 80, 60)),
+        candidate(CandidateKind.address, const Rect.fromLTRB(20, 20, 80, 60)),
       );
-    await open(tester, processor, FakeSaver(), texts: texts);
+    await open(
+      tester,
+      processor,
+      FakeSaver(),
+      addresses: texts,
+      autoHideKinds: const {},
+    );
     await tapPixel(tester, const Offset(50, 40));
     await tester.tap(find.byTooltip('写真に保存'));
     await tester.pump();
@@ -148,9 +172,16 @@ void main() {
     final saver = FakeSaver();
     final texts = FakeDetector()
       ..candidates.add(
-        candidate(CandidateKind.text, const Rect.fromLTRB(20, 20, 80, 60)),
+        candidate(CandidateKind.address, const Rect.fromLTRB(20, 20, 80, 60)),
       );
-    await open(tester, processor, saver, texts: texts, sharer: sharer);
+    await open(
+      tester,
+      processor,
+      saver,
+      addresses: texts,
+      autoHideKinds: const {},
+      sharer: sharer,
+    );
     await tapPixel(tester, const Offset(50, 40));
     expect(find.byTooltip('共有'), findsNothing);
     await tapText(tester, '写真に保存');
@@ -173,9 +204,15 @@ void main() {
     final saver = FakeSaver();
     final texts = FakeDetector()
       ..candidates.add(
-        candidate(CandidateKind.text, const Rect.fromLTRB(20, 20, 80, 60)),
+        candidate(CandidateKind.address, const Rect.fromLTRB(20, 20, 80, 60)),
       );
-    await open(tester, processor, saver, texts: texts);
+    await open(
+      tester,
+      processor,
+      saver,
+      addresses: texts,
+      autoHideKinds: const {},
+    );
     await tapPixel(tester, const Offset(50, 40));
     await tapText(tester, '写真に保存');
     expect(find.byTooltip('写真に保存'), findsNothing);

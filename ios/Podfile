@@ -15,7 +15,6 @@ target 'Runner' do
   use_frameworks! :linkage => :static
   flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
   pod 'GoogleMLKit/FaceDetection', '8.0.0'
-  pod 'onnxruntime-objc', '1.24.3'
   target 'RunnerTests' do
     inherit! :search_paths
   end
