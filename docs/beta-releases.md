@@ -14,6 +14,18 @@ Emulator の起動は公開の前提にしない。端末テストは PR に `de
 PR や `main` 以外のブランチには、ベータ署名鍵を渡さず、Release を公開しない。
 Release 公開 job だけが `contents: write` を持つ。ビルド job はリポジトリの読み取り権限で動く。
 
+## PR ごとの確認用 APK
+
+同じリポジトリのブランチから出した PR は、push のたびに **PR APK** ワークフローが ARM64 APK をビルドし、
+Pre-release `pr-<PR番号>` に添付して、PR のコメント（1件を更新）にダウンロードリンクを載せる。
+エミュレータでの確認は前提にせず、このリンクから実機に入れて確認する。
+
+- アプリ ID は `dev.camereon.camereon.preview`、表示名は `camereon PR`。ベータ版と共存する。
+- 署名は `android/app/preview.p12`（パスワード `camereon-preview`）。確認用 ID 専用の公開鍵で、秘密ではない。ベータ署名鍵は PR に渡さない。
+- バージョンは `0.1.0-pr<PR番号>.<実行番号>`。実行番号を versionCode に使うので、別の PR のビルドでも上書き更新できる。
+- PR を閉じると Release とタグを削除する。フォークからの PR では配布しない。
+- iOS は配布しない（TestFlight は未導入）。
+
 ## バージョン
 
 - `pubspec.yaml` の基本バージョンを使う。現在は `0.1.0`。
