@@ -11,7 +11,7 @@ import '../../core/photo/photo_images.dart';
 import '../settings/app_settings.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_store.dart';
-import 'captured_photo_screen.dart';
+import '../editor/photo_editor_screen.dart';
 import 'device_rotation.dart';
 import 'glass_photo_chrome.dart';
 import 'library_screen.dart';
@@ -337,7 +337,7 @@ class _CameraScreenState extends State<CameraScreen>
       if (hadCamera) _closeCamera();
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
-          builder: (_) => CapturedPhotoScreen(
+          builder: (_) => PhotoEditorScreen(
             photo: photo,
             placeholder: placeholder,
             initialCandidates: initialCandidates,

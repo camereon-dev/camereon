@@ -8,8 +8,8 @@ import 'package:camereon/core/photo/flutter_photo_processor.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
-import 'package:camereon/features/camera/captured_photo_screen.dart';
-import 'package:camereon/features/detection/candidate_overlay.dart';
+import 'package:camereon/features/editor/photo_editor_screen.dart';
+import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -111,7 +111,7 @@ void main() {
                 body: TextButton(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => CapturedPhotoScreen(
+                      builder: (_) => PhotoEditorScreen(
                         photo: XFile(file.path),
                         saver: saver,
                         addressDetector: CoordinateFixtureDetector(),

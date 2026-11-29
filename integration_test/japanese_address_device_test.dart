@@ -5,8 +5,8 @@ import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/method_channel_photo_saver.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
-import 'package:camereon/features/camera/captured_photo_screen.dart';
-import 'package:camereon/features/detection/candidate_overlay.dart';
+import 'package:camereon/features/editor/photo_editor_screen.dart';
+import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -64,7 +64,7 @@ void main() {
     final saver = RecordingSaver();
     await tester.pumpWidget(
       MaterialApp(
-        home: CapturedPhotoScreen(photo: XFile.fromData(bytes), saver: saver),
+        home: PhotoEditorScreen(photo: XFile.fromData(bytes), saver: saver),
       ),
     );
     for (var i = 0; i < 150; i++) {

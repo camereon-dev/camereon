@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
-import 'package:camereon/features/camera/captured_photo_screen.dart';
-import 'package:camereon/features/detection/candidate_overlay.dart';
+import 'package:camereon/features/editor/photo_editor_screen.dart';
+import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -38,7 +38,7 @@ void main() {
         await File('${dir.path}/$id.jpg').copy(temp.path);
         final opened = Stopwatch()..start();
         await tester.pumpWidget(
-          MaterialApp(home: CapturedPhotoScreen(photo: XFile(temp.path))),
+          MaterialApp(home: PhotoEditorScreen(photo: XFile(temp.path))),
         );
         // Pump until every detector has finished (status leaves 検出中).
         Future<void> pumpUntil(bool Function() done, Duration limit) async {
