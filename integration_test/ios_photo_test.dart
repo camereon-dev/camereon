@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:camereon/core/photo/android_photo_saver.dart';
+import 'package:camereon/core/photo/method_channel_photo_saver.dart';
 import 'package:camereon/core/photo/flutter_photo_processor.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
@@ -45,7 +45,10 @@ void main() {
       expect(decoded.exif.gpsIfd.isEmpty, isTrue);
       expect(decoded.getPixel(10, 10).r, closeTo(128, 2));
       if (orientation == 6) {
-        expect(await AndroidPhotoSaver().save(jpeg), isA<SaveSucceeded>());
+        expect(
+          await MethodChannelPhotoSaver().save(jpeg),
+          isA<SaveSucceeded>(),
+        );
       }
     }
     await expectLater(
@@ -88,6 +91,6 @@ void main() {
     )!;
     final jpeg = await processor.redact(source, [region]);
     expect((jpeg.width, jpeg.height), (4284, 5712));
-    expect(await AndroidPhotoSaver().save(jpeg), isA<SaveSucceeded>());
+    expect(await MethodChannelPhotoSaver().save(jpeg), isA<SaveSucceeded>());
   });
 }

@@ -1,8 +1,8 @@
-import 'dart:async';
-
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
-import 'package:camereon/features/camera/sample_address_candidates.dart';
+
+import 'support/sample_address_candidates.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -77,34 +77,29 @@ void main() {
       CandidateKind.address,
       const Rect.fromLTRB(20, 20, 90, 40),
     );
-    final text = editor.candidate(
-      CandidateKind.text,
-      const Rect.fromLTRB(25, 25, 85, 35),
-    );
-    final detector = editor.FakeDetector()
-      ..pending = Completer<RegionDetection>();
+    // The first scan fails part way and finds nothing new.
+    final detector = editor.FakeDetector()..partial = true;
     await editor.open(
       tester,
       processor,
       editor.FakeSaver(),
-      texts: detector,
+      addresses: detector,
       initialCandidates: (_) => [address],
-      settle: false,
     );
     expect(editor.painter(tester).regions, [address.region]);
-    // Avoid settling while the scan animation is running.
-    final rect = tester.getRect(find.bySemanticsLabel('撮影した写真'));
-    await tester.tapAt(rect.topLeft + Offset(rect.width / 4, rect.height * .3));
-    await tester.pump();
-    detector.pending!.complete(
-      RegionDetection(candidates: [text], partial: true),
-    );
-    await tester.pumpAndSettle();
-    expect(editor.overlay(tester).candidates, [address]);
+    await editor.tapPixel(tester, const Offset(50, 30));
     expect(editor.painter(tester).regions, isEmpty);
-    detector.pending = null;
-    detector.candidates.add(text);
+    // The retry finds the same address again; it stays revealed.
+    detector
+      ..partial = false
+      ..candidates.add(
+        editor.candidate(
+          CandidateKind.address,
+          const Rect.fromLTRB(20, 20, 90, 40),
+        ),
+      );
     await editor.tapText(tester, '一部を検出できませんでした');
+    expect(editor.overlay(tester).candidates, [address]);
     expect(editor.painter(tester).regions, isEmpty);
     await editor.tapPixel(tester, const Offset(50, 30));
     expect(editor.painter(tester).regions, [address.region]);

@@ -8,13 +8,7 @@ import '../photo/photo_images.dart';
 enum CandidateKind {
   address('住所'),
   phone('番号'),
-  text('文字'),
-  face('顔'),
-  person('人物'),
-  screen('画面'),
-
-  /// Cars, motorcycles, buses and trucks: offered for their number plates.
-  vehicle('車両');
+  face('顔');
 
   const CandidateKind(this.label);
   final String label;
@@ -42,16 +36,6 @@ class RegionDetection {
 abstract interface class RegionDetector {
   /// Coordinates are always in the normalized SourcePhoto, never screen pixels.
   Future<RegionDetection> detect(SourcePhoto photo);
-}
-
-/// Finds nothing. The shipped app masks addresses, numbers and faces.
-/// Objects and general text require an injected detector (tests).
-class NoRegionDetector implements RegionDetector {
-  const NoRegionDetector();
-
-  @override
-  Future<RegionDetection> detect(SourcePhoto photo) async =>
-      RegionDetection(candidates: const []);
 }
 
 class RegionDetectionException implements Exception {

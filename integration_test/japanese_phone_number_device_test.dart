@@ -6,7 +6,7 @@ import 'package:camera/camera.dart';
 import 'package:camereon/core/detection/japanese_address_detector.dart';
 import 'package:camereon/core/detection/japanese_phone_number_detector.dart';
 import 'package:camereon/core/detection/region_detector.dart';
-import 'package:camereon/core/photo/android_photo_saver.dart';
+import 'package:camereon/core/photo/method_channel_photo_saver.dart';
 import 'package:camereon/core/photo/flutter_photo_processor.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
@@ -32,7 +32,7 @@ class _RecordingSaver implements PhotoSaver {
   RedactedJpeg? saved;
   @override
   Future<SaveResult> save(RedactedJpeg jpeg) async {
-    final result = await AndroidPhotoSaver().save(jpeg);
+    final result = await MethodChannelPhotoSaver().save(jpeg);
     if (result is SaveSucceeded) saved = jpeg;
     return result;
   }
@@ -141,9 +141,9 @@ void main() {
   testWidgets(
     'parcel sample: actual OCR masks only phone digits and keeps address detector',
     (tester) async {
-      final sourceBytes = (await rootBundle.load(
-        'tools/vlm-eval/fixtures/parcel_ja.png',
-      )).buffer.asUint8List();
+      final sourceBytes = (await rootBundle.load('assets/sample/parcel_ja.png'))
+          .buffer
+          .asUint8List();
       final processor = FlutterPhotoProcessor();
       final source = await processor.normalize(sourceBytes);
       final detection = await JapaneseAddressDetector().detect(source);

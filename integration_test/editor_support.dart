@@ -41,7 +41,7 @@ class CoordinateFixtureDetector implements RegionDetector {
   Future<RegionDetection> detect(SourcePhoto source) async => RegionDetection(
     candidates: [
       RegionCandidate(
-        kind: CandidateKind.text,
+        kind: CandidateKind.address,
         region: HideRegion.fromRect(
           Rect.fromLTRB(
             source.width * .1,

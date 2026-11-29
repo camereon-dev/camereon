@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/analysis/infrastructure/mlkit_face_detector.dart';
-import 'package:camereon/core/photo/android_photo_saver.dart';
+import 'package:camereon/core/photo/method_channel_photo_saver.dart';
 import 'package:camereon/core/photo/flutter_photo_processor.dart';
 import 'package:camereon/core/photo/image_photo_processor.dart';
 import 'package:camereon/core/photo/photo_images.dart';
@@ -42,7 +42,7 @@ class ObservedSaver implements PhotoSaver {
   RedactedJpeg? saved;
   @override
   Future<SaveResult> save(RedactedJpeg jpeg) async {
-    final result = await AndroidPhotoSaver().save(jpeg);
+    final result = await MethodChannelPhotoSaver().save(jpeg);
     if (result is SaveSucceeded) saved = jpeg;
     return result;
   }
@@ -83,10 +83,11 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: CapturedPhotoScreen(
-            includeOtherCandidates: true,
             photo: XFile.fromData(bytes),
             faceDetector: observed,
             saver: saver,
+            // The face starts shown, so taps hide and show it again.
+            autoHideKinds: const {},
           ),
         ),
       );
@@ -96,10 +97,6 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(faces.length, 1);
-      await tester.ensureVisible(find.text('顔だけ'));
-      await tester.tap(find.text('顔だけ'));
-      await tester.pumpAndSettle();
-      expect(find.byType(FilterChip), findsNothing);
       final imageRect = tester.getRect(find.bySemanticsLabel('撮影した写真'));
       final center = faces.single.region.toRect().center;
       final tap =

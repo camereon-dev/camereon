@@ -5,27 +5,37 @@ import MLKitVision
 import UIKit
 import Vision
 
-/// All expensive work is serialized; a memory warning queues release after the
-/// active call, never invalidating a session while ONNX Runtime is using it.
+struct DetectionError: Error {}
+
+/// RGBA pixels sent from Dart for OCR.
+struct PixelImage {
+  let bytes: [UInt8]
+  let width: Int
+  let height: Int
+
+  init(_ arguments: [String: Any], limit: Int) throws {
+    guard let data = arguments["bytes"] as? FlutterStandardTypedData,
+      let w = arguments["width"] as? Int, let h = arguments["height"] as? Int,
+      w > 0, h > 0, w <= limit, h <= limit, data.data.count == w * h * 4
+    else { throw DetectionError() }
+    bytes = Array(data.data)
+    width = w
+    height = h
+  }
+}
+
+/// Face detection and Japanese OCR. Each kind runs one request at a time on a
+/// shared serial queue.
 final class DetectionBridge {
   private let worker = DispatchQueue(label: "dev.camereon.detection", qos: .userInitiated)
-  private let runtime = DetectionRuntime()
   private var busy = Set<String>()  // Main-thread only.
-  private var memoryObserver: NSObjectProtocol?
 
   init(messenger: FlutterBinaryMessenger) {
-    for kind in ["face_detection", "text_regions", "object_regions", "japanese_ocr"] {
+    for kind in ["face_detection", "japanese_ocr"] {
       FlutterMethodChannel(name: "dev.camereon/\(kind)", binaryMessenger: messenger)
         .setMethodCallHandler { [weak self] call, result in
           guard let self else {
             result(FlutterError(code: "unavailable", message: "検出器を利用できません", details: nil))
-            return
-          }
-          if call.method == "release" {
-            self.worker.async {
-              self.runtime.release()
-              DispatchQueue.main.async { result(nil) }
-            }
             return
           }
           guard call.method == "detect" else {
@@ -41,17 +51,8 @@ final class DetectionBridge {
             let response: Any
             do {
               response = try autoreleasepool { () -> [String: Any] in
-                switch kind {
-                case "japanese_ocr": return try Self.japaneseOcr(arguments)
-                case "face_detection": return try Self.faces(arguments)
-                case "text_regions":
-                  let detailed = arguments["detailed"] as? Bool ?? true
-                  return try TextRegionDetector(runtime: self.runtime).detect(
-                    PixelImage(arguments, limit: detailed ? 2560 : 960), detailed: detailed)
-                default:
-                  return try ObjectRegionDetector(runtime: self.runtime).detect(
-                    PixelImage(arguments, limit: 1600))
-                }
+                kind == "japanese_ocr"
+                  ? try Self.japaneseOcr(arguments) : try Self.faces(arguments)
               }
             } catch {
               // No image bytes, OCR text or native exception payloads in logs.
@@ -65,16 +66,6 @@ final class DetectionBridge {
           }
         }
     }
-    memoryObserver = NotificationCenter.default.addObserver(
-      forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
-    ) { [weak self] _ in
-      guard let self else { return }
-      self.worker.async { self.runtime.release() }
-    }
-  }
-
-  deinit {
-    if let memoryObserver { NotificationCenter.default.removeObserver(memoryObserver) }
   }
 
   private static func japaneseOcr(_ arguments: [String: Any]) throws -> [String: Any] {

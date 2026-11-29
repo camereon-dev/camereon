@@ -15,7 +15,7 @@ import '../../core/detection/address_detection_mode.dart';
 import '../../core/detection/region_detector.dart';
 import '../../core/detection/japanese_address_detector.dart';
 import '../../core/detection/japanese_phone_number_detector.dart';
-import '../../core/photo/android_photo_saver.dart';
+import '../../core/photo/method_channel_photo_saver.dart';
 import '../../core/photo/hide_region.dart';
 import '../../core/photo/flutter_photo_processor.dart';
 import '../../core/photo/frosted_preview.dart';
@@ -49,13 +49,10 @@ class CapturedPhotoScreen extends StatefulWidget {
     this.processor,
     this.saver,
     this.faceDetector,
-    this.detector,
-    this.objectDetector,
     this.previewer,
     this.initialCandidates,
     this.addressDetector,
     this.addressMode = AddressDetectionMode.placeNames,
-    this.includeOtherCandidates = false,
     this.sharer,
     this.autoHideKinds = const {
       CandidateKind.address,
@@ -71,13 +68,8 @@ class CapturedPhotoScreen extends StatefulWidget {
   final PhotoProcessor? processor;
   final PhotoSaver? saver;
   final PhotoFaceDetector? faceDetector;
-  final RegionDetector? detector;
-  final RegionDetector? objectDetector;
   final RegionDetector? addressDetector;
   final AddressDetectionMode addressMode;
-
-  /// Legacy multi-kind editor is retained only for detector evaluation.
-  final bool includeOtherCandidates;
 
   /// Trusted candidates in normalized photo coordinates, hidden before display.
   /// Called once after loading; user choices are never reset by detection.
@@ -167,29 +159,21 @@ const _ocrKinds = {CandidateKind.address, CandidateKind.phone};
 const _kindIcons = <CandidateKind, IconData>{
   CandidateKind.address: Icons.home_rounded,
   CandidateKind.phone: Icons.numbers_rounded,
-  CandidateKind.text: Icons.text_fields_rounded,
   CandidateKind.face: Icons.face_rounded,
-  CandidateKind.person: Icons.person_rounded,
-  CandidateKind.screen: Icons.monitor_rounded,
-  CandidateKind.vehicle: Icons.directions_car_rounded,
 };
 
 class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
     with WidgetsBindingObserver {
   late final PhotoProcessor _processor =
       widget.processor ?? FlutterPhotoProcessor();
-  late final PhotoSaver _saver = widget.saver ?? AndroidPhotoSaver();
+  late final PhotoSaver _saver = widget.saver ?? MethodChannelPhotoSaver();
   late final PhotoSharer _sharer = widget.sharer ?? PlatformPhotoSharer();
-  late final RegionDetector _detector =
-      widget.detector ?? const NoRegionDetector();
   late final RegionDetector _addressDetector =
       widget.addressDetector ??
       JapaneseAddressDetector(addressMode: widget.addressMode);
   bool _ocrDetecting = false;
   bool _ocrFailed = false;
   final Map<CandidateKind, Set<HideRegion>> _seenOcrRegions = {};
-  late final RegionDetector _objectDetector =
-      widget.objectDetector ?? const NoRegionDetector();
   late final _faces = FaceDetectionController(
     widget.faceDetector ?? MlKitFaceDetector(),
   );
@@ -219,72 +203,26 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
   Offset _pinchFocus = Offset.zero;
   double _pinchScale = 1;
   Size _viewport = Size.zero;
-  final Set<bool> _failedScans = {};
   bool _truncated = false;
-  bool _detecting = false;
   int _detectionEpoch = 0;
-  int _autoDetectionEpoch = 0;
   bool _automaticDetectionStarted = false;
   List<RegionCandidate> get _visibleCandidates => [
     ..._faceCandidates.values,
-    for (final c in _candidates)
-      if (_selected.contains(c) ||
-          (!_coveredByFace(c) && !_coveredByAddress(c)))
-        c,
+    ..._candidates,
   ];
-
-  // OCR can return smaller text frames inside a known address. Keep a single
-  // tap target there, even after the address has been revealed.
-  bool _coveredByAddress(RegionCandidate candidate) {
-    if (candidate.kind != CandidateKind.text) return false;
-    final rect = candidate.region.toRect();
-    return _candidates.where((c) => c.kind == CandidateKind.address).any((c) {
-      final overlap = rect.intersect(c.region.toRect());
-      return overlap.width > 0 &&
-          overlap.height > 0 &&
-          overlap.width * overlap.height >= rect.width * rect.height * .7;
-    });
-  }
-
-  /// The text detector fires on eyes, glasses and scarf edges. A text frame
-  /// well inside a face, or a frame enclosing most of a face it does not
-  /// otherwise need, is hidden; a coincident frame stays selectable by kind.
-  bool _coveredByFace(RegionCandidate c) {
-    if (c.kind != CandidateKind.text) return false;
-    final r = c.region.toRect();
-    final textArea = r.width * r.height;
-    return _faceCandidates.values.any((face) {
-      final f = face.region.toRect();
-      final i = r.intersect(f);
-      if (i.width <= 0 || i.height <= 0) return false;
-      final shared = i.width * i.height;
-      final faceArea = f.width * f.height;
-      final inside = shared >= textArea * .7 && textArea < faceArea * .9;
-      final enclosing =
-          shared >= faceArea * .7 &&
-          textArea > faceArea * 1.1 &&
-          faceArea >= textArea * .25;
-      return inside || enclosing;
-    });
-  }
 
   List<HideRegion> get _redactions => _edits.regions;
   bool get _scanning =>
-      _ocrDetecting ||
-      _detecting ||
-      _faces.status == FaceDetectionStatus.detecting;
+      _ocrDetecting || _faces.status == FaceDetectionStatus.detecting;
   bool get _scanIncomplete =>
       _ocrFailed ||
-      _failedScans.isNotEmpty ||
       _faces.status == FaceDetectionStatus.failed ||
       _faces.status == FaceDetectionStatus.cancelled;
-  bool get _canRetry =>
-      !_scanning && (_ocrFailed || _failedScans.isNotEmpty || _faces.canRetry);
+  bool get _canRetry => !_scanning && (_ocrFailed || _faces.canRetry);
 
   /// Automatic results stay hidden behind the scan until they are complete,
   /// so the original never shows with a missing mask.
-  bool get _hiddenWhileScanning => !widget.includeOtherCandidates && _scanning;
-  bool get _canEdit => !_busy && _source != null && !_hiddenWhileScanning;
+  bool get _canEdit => !_busy && _source != null && !_scanning;
 
   /// Only the user's own changes ask before being thrown away.
   bool get _edited => _undoStack.isNotEmpty;
@@ -313,7 +251,7 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
             kind: CandidateKind.face,
             region: face.region,
           );
-          if (!widget.includeOtherCandidates) _hideAutomatically(candidate);
+          _hideAutomatically(candidate);
           return candidate;
         });
       }
@@ -365,7 +303,6 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
     }
     _previewer.dispose();
     _detectionEpoch++;
-    _autoDetectionEpoch++;
     if (widget.photo.path.isNotEmpty) File(widget.photo.path).delete().ignore();
     super.dispose();
   }
@@ -382,10 +319,7 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
       if (!mounted) return;
       final initial =
           (widget.initialCandidates?.call(source) ?? const <RegionCandidate>[])
-              .where(
-                (c) =>
-                    widget.includeOtherCandidates || _ocrKinds.contains(c.kind),
-              )
+              .where((c) => _ocrKinds.contains(c.kind))
               .toList();
       setState(() {
         _source = source;
@@ -429,24 +363,7 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
     }
     _automaticDetectionStarted = true;
     unawaited(_faces.detect(source));
-    if (!widget.includeOtherCandidates) {
-      unawaited(_detectOcr(source));
-      return;
-    }
-    unawaited(_detectAll(source));
-  }
-
-  Future<void> _detectAll(SourcePhoto source) async {
-    final epoch = ++_autoDetectionEpoch;
-    // Keep the two ONNX models' peak allocations separate. The quick object
-    // pass shows people, screens and vehicles before the longer text tiles.
-    await _detect(objects: true);
-    if (!mounted ||
-        epoch != _autoDetectionEpoch ||
-        !identical(source, _source)) {
-      return;
-    }
-    await _detect();
+    unawaited(_detectOcr(source));
   }
 
   Future<void> _detectOcr(SourcePhoto source) async {
@@ -486,8 +403,7 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
   }
 
   bool _automaticallySelect(RegionCandidate candidate) =>
-      (widget.includeOtherCandidates ||
-          widget.autoHideKinds.contains(candidate.kind)) &&
+      widget.autoHideKinds.contains(candidate.kind) &&
       (candidate is! PhoneNumberCandidate || candidate.automaticallySelected);
 
   bool _sameOcrRegion(HideRegion old, HideRegion current) {
@@ -498,68 +414,11 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
     return area >= a.width * a.height * .7 && area >= b.width * b.height * .7;
   }
 
-  Future<void> _detect({bool objects = false}) async {
-    final source = _source;
-    if (_busy || _detecting || source == null) return;
-    final epoch = ++_detectionEpoch;
-    setState(() {
-      _detecting = true;
-      _failedScans.remove(objects);
-    });
-    try {
-      final result = await (objects ? _objectDetector : _detector).detect(
-        source,
-      );
-      if (!mounted || epoch != _detectionEpoch || !identical(source, _source)) {
-        return;
-      }
-      setState(() {
-        bool same(RegionCandidate a, RegionCandidate b) =>
-            a.kind == b.kind && a.region == b.region;
-        final previous = _candidates;
-        final kinds = objects
-            ? {
-                CandidateKind.person,
-                CandidateKind.screen,
-                CandidateKind.vehicle,
-              }
-            : {CandidateKind.text};
-        _candidates = [
-          for (final c in previous)
-            if (!kinds.contains(c.kind) ||
-                _selected.contains(c) ||
-                [
-                  ..._undoStack,
-                  ..._redoStack,
-                ].any((snapshot) => snapshot.selected.contains(c)) ||
-                result.candidates.any((next) => same(c, next)))
-              c,
-          for (final c in result.candidates)
-            if (!previous.any((old) => same(c, old))) c,
-        ];
-        _truncated = _truncated || result.truncated;
-        if (result.partial) _failedScans.add(objects);
-      });
-    } catch (_) {
-      if (mounted && epoch == _detectionEpoch) {
-        setState(() => _failedScans.add(objects));
-      }
-    } finally {
-      if (mounted && epoch == _detectionEpoch) {
-        setState(() => _detecting = false);
-      }
-    }
-  }
-
   void _retry() {
     final source = _source;
     if (_busy || _live.active || !_canRetry || source == null) return;
     if (_faces.canRetry) unawaited(_faces.detect(source));
-    if (!widget.includeOtherCandidates) {
-      unawaited(_detectOcr(source));
-      return;
-    }
-    unawaited(_detectAll(source));
+    unawaited(_detectOcr(source));
   }
 
   // --- Editing: every change is one undo step. ---------------------------
@@ -806,7 +665,6 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
       if (discard != true || !mounted) return;
     }
     _faces.cancel();
-    _autoDetectionEpoch++;
     _detectionEpoch++;
     setState(() => _allowPop = true);
     await Future<void>.delayed(Duration.zero);
@@ -844,14 +702,6 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
       if (!mounted) return;
       if (choice == false) _retry();
       if (choice != true || !_canSave) return;
-    }
-    if (_scanning) {
-      // Legacy editor: stop the scans; the retry button finishes them later.
-      _faces.cancel();
-      if (_detecting) _failedScans.addAll({false, true});
-      _detectionEpoch++;
-      _autoDetectionEpoch++;
-      _detecting = false;
     }
     setState(() => _busy = true);
     RedactedJpeg jpeg;
@@ -1051,7 +901,7 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
             child: Icon(Icons.info_outline_rounded, color: Colors.white70),
           ),
         ),
-      if (hidden && !_hiddenWhileScanning) _peekButton(),
+      if (hidden && !_scanning) _peekButton(),
     ];
     if (children.isEmpty) return const SizedBox.shrink();
     return PhotoGlass(
@@ -1165,7 +1015,7 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
   }
 
   Widget _dock() {
-    final chips = !_hiddenWhileScanning && _visibleCandidates.isNotEmpty;
+    final chips = !_scanning && _visibleCandidates.isNotEmpty;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1435,7 +1285,7 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
         Size(source.width * fit, source.height * fit),
         Rect.fromLTWH(12, 76, available.width, available.height),
       );
-      final scanning = _hiddenWhileScanning;
+      final scanning = _scanning;
       final image = RepaintBoundary(
         // Decode at most 4096px on the long side: enough for 8x zoom
         // on a phone, and a 20MP photo no longer needs an 83MB texture.
