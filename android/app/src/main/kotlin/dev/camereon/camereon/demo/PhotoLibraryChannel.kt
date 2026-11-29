@@ -6,6 +6,7 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
@@ -14,43 +15,49 @@ import android.util.Size
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import java.io.ByteArrayOutputStream
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 
 /**
- * Reads only a small thumbnail of the newest photo in the library, for the
- * camera screen's library button. Full images still come through the system
- * picker, one explicitly chosen photo at a time.
+ * The in-app photo library: newest-first photo IDs, small thumbnails for the
+ * grid and the library button, and the full image the user tapped.
  */
 class PhotoLibraryChannel(private val activity: Activity, messenger: BinaryMessenger) {
     companion object {
         const val REQUEST_CODE = 733
         private const val PREFS = "photo_library"
         private const val ASKED = "asked"
+        private const val MAX_IMAGE_BYTES = 32 * 1024 * 1024
     }
 
     private var pending: Pair<MethodChannel.Result, Int>? = null
+    // Grid cells ask for many thumbnails at once; decode a few in parallel.
+    private val workers: ExecutorService = Executors.newFixedThreadPool(4)
+    private val collection: Uri = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
     init {
         MethodChannel(messenger, "dev.camereon/photo_library").setMethodCallHandler { call, result ->
-            if (call.method != "latestThumbnail") {
-                result.notImplemented()
-                return@setMethodCallHandler
-            }
-            val size = (call.argument<Int>("size") ?: 192).coerceIn(32, 1024)
-            val prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
-            // Ask once per install; afterwards the user decides in Settings.
-            if (access() == "denied" && call.argument<Boolean>("request") == true &&
-                pending == null && !prefs.getBoolean(ASKED, false)
-            ) {
-                prefs.edit().putBoolean(ASKED, true).apply()
-                pending = result to size
-                try {
-                    activity.requestPermissions(permissions(), REQUEST_CODE)
-                } catch (_: Exception) {
-                    pending = null
-                    load(result, size)
+            when (call.method) {
+                "latestThumbnail" -> latest(
+                    result,
+                    size(call.argument<Int>("size")),
+                    call.argument<Boolean>("request") == true,
+                )
+                "recent" -> run(result) {
+                    val access = access()
+                    mapOf(
+                        "access" to access,
+                        "ids" to if (access == "denied") emptyList() else recentIds(
+                            (call.argument<Int>("offset") ?: 0).coerceAtLeast(0),
+                            (call.argument<Int>("limit") ?: 120).coerceIn(1, 500),
+                        ),
+                    )
                 }
-            } else {
-                load(result, size)
+                "thumbnail" -> run(result) {
+                    thumbnail(id(call.argument<String>("id")), size(call.argument<Int>("size")))
+                }
+                "image" -> run(result) { image(id(call.argument<String>("id"))) }
+                else -> result.notImplemented()
             }
         }
     }
@@ -60,13 +67,71 @@ class PhotoLibraryChannel(private val activity: Activity, messenger: BinaryMesse
         if (requestCode != REQUEST_CODE) return false
         val (result, size) = pending ?: return true
         pending = null
-        load(result, size)
+        loadLatest(result, size)
         return true
     }
 
     fun close() {
         pending?.first?.success(mapOf("access" to access()))
         pending = null
+        workers.shutdownNow()
+    }
+
+    private fun size(value: Int?) = (value ?: 192).coerceIn(32, 1024)
+
+    private fun id(value: String?): Long = requireNotNull(value?.toLongOrNull()) { "Missing photo ID" }
+
+    private fun run(result: MethodChannel.Result, work: () -> Any?) {
+        workers.execute {
+            val outcome = try {
+                Result.success(work())
+            } catch (error: Exception) {
+                Log.w("PhotoLibrary", "Photo library request failed", error)
+                Result.failure(error)
+            }
+            activity.runOnUiThread {
+                outcome.fold(
+                    { result.success(it) },
+                    { result.error("failed", "写真を読み込めませんでした", null) },
+                )
+            }
+        }
+    }
+
+    private fun latest(result: MethodChannel.Result, size: Int, request: Boolean) {
+        val prefs = activity.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+        // Ask once per install; afterwards the user decides in Settings.
+        if (access() == "denied" && request && pending == null && !prefs.getBoolean(ASKED, false)) {
+            prefs.edit().putBoolean(ASKED, true).apply()
+            pending = result to size
+            try {
+                activity.requestPermissions(permissions(), REQUEST_CODE)
+            } catch (_: Exception) {
+                pending = null
+                loadLatest(result, size)
+            }
+        } else {
+            loadLatest(result, size)
+        }
+    }
+
+    private fun loadLatest(result: MethodChannel.Result, size: Int) {
+        val access = access()
+        if (access == "denied") {
+            result.success(mapOf("access" to access))
+            return
+        }
+        run(result) {
+            val bytes = recentIds(0, 1).firstOrNull()?.let {
+                try {
+                    thumbnail(it.toLong(), size)
+                } catch (error: Exception) {
+                    Log.w("PhotoLibrary", "Could not read the newest photo", error)
+                    null
+                }
+            }
+            mapOf("access" to access, "bytes" to bytes)
+        }
     }
 
     private fun permissions(): Array<String> = when {
@@ -93,43 +158,28 @@ class PhotoLibraryChannel(private val activity: Activity, messenger: BinaryMesse
         else -> "denied"
     }
 
-    private fun load(result: MethodChannel.Result, size: Int) {
-        val access = access()
-        if (access == "denied") {
-            result.success(mapOf("access" to access))
-            return
-        }
-        Thread {
-            val bytes = try {
-                latestThumbnail(size)
-            } catch (error: Exception) {
-                Log.w("PhotoLibrary", "Could not read the newest photo", error)
-                null
-            }
-            activity.runOnUiThread {
-                result.success(mapOf("access" to access, "bytes" to bytes))
-            }
-        }.start()
-    }
-
-    private fun latestThumbnail(size: Int): ByteArray? {
-        val resolver = activity.contentResolver
-        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
+    private fun recentIds(offset: Int, limit: Int): List<String> {
         val query = Bundle().apply {
             putStringArray(
                 ContentResolver.QUERY_ARG_SORT_COLUMNS,
-                arrayOf(MediaStore.Images.Media.DATE_ADDED),
+                arrayOf(MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media._ID),
             )
             putInt(
                 ContentResolver.QUERY_ARG_SORT_DIRECTION,
                 ContentResolver.QUERY_SORT_DIRECTION_DESCENDING,
             )
-            putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
+            putInt(ContentResolver.QUERY_ARG_OFFSET, offset)
+            putInt(ContentResolver.QUERY_ARG_LIMIT, limit)
         }
-        val id = resolver.query(collection, arrayOf(MediaStore.Images.Media._ID), query, null)
-            ?.use { cursor -> if (cursor.moveToFirst()) cursor.getLong(0) else null }
-            ?: return null
-        val bitmap = resolver.loadThumbnail(
+        val ids = mutableListOf<String>()
+        activity.contentResolver
+            .query(collection, arrayOf(MediaStore.Images.Media._ID), query, null)
+            ?.use { cursor -> while (cursor.moveToNext()) ids.add(cursor.getLong(0).toString()) }
+        return ids
+    }
+
+    private fun thumbnail(id: Long, size: Int): ByteArray {
+        val bitmap = activity.contentResolver.loadThumbnail(
             ContentUris.withAppendedId(collection, id),
             Size(size, size),
             null,
@@ -141,6 +191,22 @@ class PhotoLibraryChannel(private val activity: Activity, messenger: BinaryMesse
             }
         } finally {
             bitmap.recycle()
+        }
+    }
+
+    private fun image(id: Long): ByteArray {
+        val uri = ContentUris.withAppendedId(collection, id)
+        return requireNotNull(activity.contentResolver.openInputStream(uri)).use { stream ->
+            // Bound memory use even for a provider with no size metadata.
+            val output = ByteArrayOutputStream()
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = stream.read(buffer)
+                if (count < 0) break
+                check(output.size() + count <= MAX_IMAGE_BYTES) { "Photo is too large" }
+                output.write(buffer, 0, count)
+            }
+            output.toByteArray()
         }
     }
 }

@@ -14,6 +14,8 @@ import '../settings/settings_store.dart';
 import 'captured_photo_screen.dart';
 import 'device_rotation.dart';
 import 'glass_photo_chrome.dart';
+import 'library_screen.dart';
+import 'photo_library.dart';
 
 enum _CameraIssue {
   permissionDenied,
@@ -25,7 +27,6 @@ enum _CameraIssue {
 
 const _appSettings = MethodChannel('dev.camereon/app_settings');
 const _photoPicker = MethodChannel('dev.camereon/photo_picker');
-const _photoLibrary = MethodChannel('dev.camereon/photo_library');
 
 /// 起動直後に表示するカメラ画面。開いたらすぐにプレビューを始めて撮影できる。
 class CameraScreen extends StatefulWidget {
@@ -58,6 +59,8 @@ class _CameraScreenState extends State<CameraScreen>
   ui.Image? _thumbnail;
   // Ask for library access once per launch; the platform remembers the answer.
   bool _askedLibrary = false;
+  final _library = PhotoLibrary();
+  LibraryAccess _libraryAccess = LibraryAccess.unknown;
   int _thumbnailRequest = 0;
 
   // カメラを開く・閉じるたびに進める。古い起動処理の結果を捨てるために使う。
@@ -270,8 +273,41 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
+  /// Opens the in-app library grid when the app may list photos, otherwise
+  /// (or on request from the grid) the system picker.
   Future<void> _openPhoto() async {
     if (_isCapturing) return;
+    if (_libraryAccess == LibraryAccess.granted ||
+        _libraryAccess == LibraryAccess.limited) {
+      final choice = await Navigator.of(context).push<LibraryChoice>(
+        MaterialPageRoute(
+          fullscreenDialog: true,
+          builder: (_) => LibraryScreen(library: _library),
+        ),
+      );
+      if (!mounted || _isCapturing) return;
+      switch (choice) {
+        case LibraryPick(:final id, :final thumbnail):
+          setState(() => _isCapturing = true);
+          try {
+            await _editPhoto(
+              LibraryPhoto(_library, id),
+              placeholder: thumbnail,
+            );
+          } finally {
+            if (mounted) setState(() => _isCapturing = false);
+          }
+          return;
+        case LibraryPickElsewhere():
+          break;
+        case null:
+          return;
+      }
+    }
+    await _pickWithSystemPicker();
+  }
+
+  Future<void> _pickWithSystemPicker() async {
     setState(() => _isCapturing = true);
     try {
       final bytes = await _photoPicker.invokeMethod<Uint8List>('pick');
@@ -290,23 +326,20 @@ class _CameraScreenState extends State<CameraScreen>
   Future<void> _editPhoto(
     XFile photo, {
     List<RegionCandidate> Function(SourcePhoto)? initialCandidates,
+    Uint8List? placeholder,
   }) async {
     var hadCamera = false;
     _editingPhoto = true;
     try {
-      await _cameraTask;
-      if (!mounted) return;
-      // Release the live stream, including a camera still opening at entry.
-      hadCamera = _controller != null;
-      if (hadCamera) {
-        _closeCamera();
-        await _cameraTask;
-      }
-      if (!mounted) return;
+      // Release the live stream, including a camera still opening, but open
+      // the editor right away: closing the camera can take a moment.
+      hadCamera = _issue == null && !_closedInBackground;
+      if (hadCamera) _closeCamera();
       await Navigator.of(context).push<void>(
         MaterialPageRoute(
           builder: (_) => CapturedPhotoScreen(
             photo: photo,
+            placeholder: placeholder,
             initialCandidates: initialCandidates,
             addressMode: _settings.value.addressMode,
             autoHideKinds: _settings.value.autoHideKinds,
@@ -344,12 +377,13 @@ class _CameraScreenState extends State<CameraScreen>
     final ask = !_askedLibrary;
     _askedLibrary = true;
     try {
-      final reply = await _photoLibrary.invokeMapMethod<String, Object?>(
-        'latestThumbnail',
-        {'size': (3 * _LibraryButton.size).round(), 'request': ask},
+      final latest = await _library.latestThumbnail(
+        size: (3 * _LibraryButton.size).round(),
+        request: ask,
       );
-      final bytes = reply?['bytes'];
-      if (bytes is! Uint8List || request != _thumbnailRequest) return;
+      _libraryAccess = latest.access;
+      final bytes = latest.bytes;
+      if (bytes == null || request != _thumbnailRequest) return;
       await _showThumbnail(bytes);
     } catch (e) {
       // Platforms without the channel, such as widget tests, keep the icon.

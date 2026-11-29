@@ -133,11 +133,49 @@ final class DetectionBridge {
     let image = VisionImage(image: UIImage(cgImage: cg))
     image.orientation = .up
     let faces = try detector.results(in: image)
+    // ML Kit outlines only the most prominent face in an image, so ask again
+    // on a crop around each face. Small or surplus faces keep the oval.
+    let outlineOptions = FaceDetectorOptions()
+    outlineOptions.performanceMode = .accurate
+    outlineOptions.contourMode = .all
+    outlineOptions.minFaceSize = 0.25
+    let outliner = FaceDetector.faceDetector(options: outlineOptions)
     return [
       "width": cg.width, "height": cg.height,
-      "faces": faces.map { face in
-        [face.frame.minX, face.frame.minY, face.frame.maxX, face.frame.maxY]
+      "faces": faces.enumerated().map { index, face -> [String: Any] in
+        var entry: [String: Any] = [
+          "bounds": [face.frame.minX, face.frame.minY, face.frame.maxX, face.frame.maxY]
+        ]
+        if index < 12, let outline = Self.outline(of: face.frame, in: cg, using: outliner) {
+          entry["contour"] = outline
+        }
+        return entry
       },
     ]
+  }
+
+  /// The face outline as x0, y0, x1, y1… in [image] pixels, or nil.
+  private static func outline(of face: CGRect, in image: CGImage, using detector: FaceDetector)
+    -> [CGFloat]?
+  {
+    guard min(face.width, face.height) >= 48 else { return nil }
+    let crop = face.insetBy(dx: -face.width * 0.4, dy: -face.height * 0.4)
+      .intersection(CGRect(x: 0, y: 0, width: image.width, height: image.height))
+      .integral
+    guard crop.width >= 48, crop.height >= 48, let part = image.cropping(to: crop) else {
+      return nil
+    }
+    let input = VisionImage(image: UIImage(cgImage: part))
+    input.orientation = .up
+    guard let found = try? detector.results(in: input) else { return nil }
+    let expected = face.offsetBy(dx: -crop.minX, dy: -crop.minY)
+    let match = found.filter { $0.frame.intersects(expected) }.min { a, b in
+      hypot(a.frame.midX - expected.midX, a.frame.midY - expected.midY)
+        < hypot(b.frame.midX - expected.midX, b.frame.midY - expected.midY)
+    }
+    guard let points = match?.contour(ofType: .face)?.points, points.count >= 10 else {
+      return nil
+    }
+    return points.flatMap { [$0.x + crop.minX, $0.y + crop.minY] }
   }
 }

@@ -679,4 +679,83 @@ void main() {
     expect(requests, [true, false]);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('アプリ内の写真一覧から1タップで編集画面を開く', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const library = MethodChannel('dev.camereon/photo_library');
+    final png = await tester.runAsync(() async {
+      final recorder = PictureRecorder();
+      Canvas(recorder).drawColor(Colors.teal, BlendMode.src);
+      final image = await recorder.endRecording().toImage(8, 8);
+      final data = await image.toByteData(format: ImageByteFormat.png);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    });
+    final images = <String>[];
+    messenger.setMockMethodCallHandler(library, (call) async {
+      final args = (call.arguments as Map?) ?? const {};
+      switch (call.method) {
+        case 'latestThumbnail':
+          return {'access': 'granted', 'bytes': png};
+        case 'recent':
+          return {
+            'access': 'granted',
+            'ids': args['offset'] == 0 ? ['3', '2', '1'] : <String>[],
+          };
+        case 'thumbnail':
+          return png;
+        case 'image':
+          images.add(args['id'] as String);
+          return png;
+      }
+      return null;
+    });
+    var picks = 0;
+    messenger.setMockMethodCallHandler(picker, (call) async {
+      picks++;
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(library, null));
+    useCamera(FakeCameraPlatform());
+
+    await tester.pumpWidget(const CamereonApp());
+    for (var i = 0; i < 50; i++) {
+      if (find
+          .byKey(const ValueKey('library-thumbnail'))
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+
+    // Elsewhere still reaches the system picker.
+    await tester.tap(find.byTooltip('写真を選んで編集'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('写真 3'), findsOneWidget);
+    await tester.tap(find.byTooltip('ほかの場所から選ぶ'));
+    await tester.pumpAndSettle();
+    expect(picks, 1);
+
+    await tester.tap(find.byTooltip('写真を選んで編集'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('写真 1'));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.byType(CapturedPhotoScreen), findsOneWidget);
+    // The editor opened before the camera finished closing.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 50)),
+    );
+    await tester.pump();
+    expect(images, ['3']);
+    expect(camera.disposed, contains(0));
+    expect(tester.takeException(), isNull);
+  });
 }
