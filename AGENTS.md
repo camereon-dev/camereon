@@ -1,0 +1,57 @@
+# camereon — AI エージェント向けの指示
+
+Claude Code・Codex など、このリポジトリで作業するエージェントが最初に読むファイル。人間向けの説明は `README.md` と `CONTRIBUTING.md`。
+
+## このアプリ
+
+写真に写った日本の住所・電話番号・顔を、端末内で検出して隠してから保存・共有する Flutter アプリ（Android / iOS）。
+**隠し漏れと、元写真やメタデータ（EXIF・GPS）の流出がいちばん重い不具合**。迷ったら隠す側・流出しない側に倒す。
+
+チームは学生。Android を持つのは1人で、ほかは iPhone。ユーザーへの返答、コミット、PR、Issue、画面の文言は日本語で書く。
+
+## コマンド
+
+```sh
+mise run check                     # format の検査・flutter analyze・flutter test（PR 前に必ず）
+dart format lib test integration_test
+flutter test test/architecture_test.dart   # 層の決まりの検査
+flutter build apk --release --target-platform android-arm64   # Kotlin・Manifest を変えたとき
+```
+
+エミュレーターでの確認は既定では行わない。実機確認は PR に自動で付く「Android 確認用 APK」で行う。
+
+## コードの置き場所
+
+```
+lib/features/   画面（Widget）と、状態を持つコントローラー（ChangeNotifier）
+lib/ui/         画面をまたいで使う部品
+lib/services/   端末の機能を使うクラス。MethodChannel はここにしか書かない
+lib/core/       データと純粋な判定処理。他の層に依存しない
+```
+
+- 依存は上から下へ一方向。`test/architecture_test.dart` が検査する。テストが落ちたら置き場所を見直す。
+- 画面は配置・ダイアログ・メッセージ・触覚フィードバック・画面遷移だけ。状態と段取りはコントローラーに置き、コントローラーは BuildContext を持たない。
+- 端末の機能は `AppServices`（`lib/services/app_services.dart`）を通して渡す。新しく足すものは必ずここを通す。
+- 写真の解析は `analysisPixels(photo)` を使い、自分でデコードし直さない。
+- 詳しくは `docs/architecture.md`。まだ決まりどおりになっていない箇所は、その「既知の改善点」と Issue #74 にある。
+
+## 守ること
+
+1. `SourcePhoto` は向きを画素に反映済みで、メタデータを含まない。作るのは `PhotoProcessor.normalize` だけ。
+2. `HideRegion` は `SourcePhoto` の画素座標。縮小画像で検出した座標は必ず元に戻す。
+3. 保存・共有するのは隠す範囲を焼き込んだ `RedactedJpeg` だけ。
+4. 撮影の一時ファイルは編集画面を閉じたら消す。OCR の文字列や画像をログ・ファイルに出さない。
+5. 自動検出が終わるまで写真はぼかし、保存もさせない。
+6. 署名鍵・パスワード・個人情報が写った写真をコミットしない（`android/app/preview.p12` だけは確認用アプリ専用に公開している例外）。
+7. `main` に直接コミットしない。`git push --force` や共有履歴の書き換えをしない。
+
+## Skills
+
+作業の種類に応じて、該当する skill を読んでから進める。本体は `.agents/skills/`（Codex が読む場所）にあり、`.claude/skills` はそこへのリンク（Claude Code が読む場所）。
+
+| skill | 読むとき |
+|---|---|
+| `.agents/skills/camereon-architecture/SKILL.md` | `lib/`・ネイティブ・テストを追加・変更・リファクタリング・レビューするとき |
+| `.agents/skills/camereon-pr-workflow/SKILL.md` | ブランチ・コミット・PR・実機確認・マージ・CI の対応をするとき |
+
+決まりを変えたら、このファイル・該当する skill・`docs/architecture.md` を同じ PR で更新する。

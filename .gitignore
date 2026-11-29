@@ -59,6 +59,6 @@ dist/
 android/key.properties
 .private/
 
-# Claude Code: チームで共有するのは .claude/skills/ だけ
+# Claude Code のローカル専用ファイル（共有する skill は .agents/skills/、.claude/skills はそこへのリンク）
 .claude/worktrees/
 .claude/settings.local.json

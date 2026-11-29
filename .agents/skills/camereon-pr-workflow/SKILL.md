@@ -5,7 +5,7 @@ description: camereon の変更をブランチ作成から確認・PR・実機�
 
 # camereon の変更の進め方
 
-チームは Android を持つメンバーが1人、ほかは iPhone。エミュレーターでの確認より、**PR ごとに配られる APK を実機で試す**ことを優先する。コードの置き場所や設計の決まりは `camereon-architecture` skill を参照する。
+チームは Android を持つメンバーが1人、ほかは iPhone。エミュレーターでの確認より、**PR ごとに配られる APK を実機で試す**ことを優先する。常に守る要点は `AGENTS.md`、コードの置き場所や設計の決まりは `camereon-architecture` skill を参照する。
 
 ## 1. ブランチを切る
 

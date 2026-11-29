@@ -18,8 +18,9 @@ PR には変更内容、確認方法、未確認の環境を記載する。別�
 コードの層の分け方（`core/`・`services/`・`ui/`・`features/`）と写真の処理の流れは [アーキテクチャ](docs/architecture.md) を参照する。
 層の向きは `test/architecture_test.dart` が検査する。
 
-Claude Code を使う場合は、リポジトリの `.claude/skills/` にある skill が自動で使われる。
-`camereon-architecture` はコードの置き場所と守る不変条件、`camereon-pr-workflow` はブランチから PR・実機確認・マージまでの手順をまとめている。決まりを変えたら skill と `docs/architecture.md` も一緒に更新する。
+AI エージェント（Claude Code・Codex）向けの指示はリポジトリ直下の `AGENTS.md` にまとめている。Claude Code は `CLAUDE.md` からそれを読み込む。
+詳しい手順は skill として `.agents/skills/` に置いている（Codex はここを、Claude Code はリンクの `.claude/skills/` を読む）。
+`camereon-architecture` はコードの置き場所と守る不変条件、`camereon-pr-workflow` はブランチから PR・実機確認・マージまでの手順。決まりを変えたら `AGENTS.md`・skill・`docs/architecture.md` を同じ PR で更新する。
 
 機能をまたいで受け渡す型は `lib/core/photo/` に置く。
 
