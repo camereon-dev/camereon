@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/photo_images.dart';
-import 'package:camereon/features/camera/glass_photo_chrome.dart';
+import 'package:camereon/ui/glass_photo_chrome.dart';
 import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';

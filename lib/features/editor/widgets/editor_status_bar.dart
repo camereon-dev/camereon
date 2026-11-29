@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../camera/glass_photo_chrome.dart';
+import '../../../ui/glass_photo_chrome.dart';
 
 /// Icons only, top right: progress, a failed scan to retry, the saved photo
 /// to open, a note that not every frame is shown, and a press-and-hold look

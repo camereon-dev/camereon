@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/photo/frosted_preview.dart';
 import '../../../core/photo/hide_region.dart';
-import '../../camera/glass_photo_chrome.dart';
+import '../../../ui/glass_photo_chrome.dart';
 
 /// The stroke under the finger. Repaints only the selection layer and the
 /// loupe as it grows; [drawing] changes only when a stroke starts or ends.

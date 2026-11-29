@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/detection/region_detector.dart';
-import '../../camera/glass_photo_chrome.dart';
+import '../../../ui/glass_photo_chrome.dart';
 import 'editor_canvas.dart';
 import 'eraser_icon.dart';
 

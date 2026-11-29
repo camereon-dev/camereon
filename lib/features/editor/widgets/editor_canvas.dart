@@ -8,7 +8,7 @@ import '../../../core/detection/region_detector.dart';
 import '../../../core/photo/frosted_preview.dart';
 import '../../../core/photo/hide_region.dart';
 import '../../../core/photo/photo_images.dart';
-import '../../camera/glass_photo_chrome.dart';
+import '../../../ui/glass_photo_chrome.dart';
 import '../candidate_hits.dart';
 import 'candidate_overlay.dart';
 import 'selection_painter.dart';

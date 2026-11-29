@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../camera/glass_photo_chrome.dart';
+import '../../../ui/glass_photo_chrome.dart';
 import 'editor_canvas.dart';
 import 'selection_painter.dart';
 

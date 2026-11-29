@@ -17,7 +17,7 @@ import '../../core/photo/photo_images.dart';
 import '../../core/photo/photo_processor.dart';
 import '../../core/photo/photo_saver.dart';
 import '../../core/photo/photo_sharer.dart';
-import '../camera/glass_photo_chrome.dart';
+import '../../ui/glass_photo_chrome.dart';
 import 'photo_editor_controller.dart';
 import 'widgets/brush_loupe.dart';
 import 'widgets/editor_canvas.dart';

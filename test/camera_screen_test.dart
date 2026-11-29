@@ -7,7 +7,7 @@ import 'package:camereon/features/editor/photo_editor_screen.dart';
 import 'package:camereon/core/detection/place_name_dictionary.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
-import 'package:camereon/features/camera/glass_photo_chrome.dart';
+import 'package:camereon/ui/glass_photo_chrome.dart';
 import 'package:camereon/features/settings/app_settings.dart';
 import 'package:camereon/features/settings/settings_screen.dart';
 import 'package:camereon/features/settings/settings_store.dart';
