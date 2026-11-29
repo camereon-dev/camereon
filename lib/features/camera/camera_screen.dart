@@ -310,6 +310,7 @@ class _CameraScreenState extends State<CameraScreen>
           builder: (_) => CapturedPhotoScreen(
             photo: photo,
             initialCandidates: initialCandidates,
+            addressMode: _settings.value.addressMode,
             autoHideKinds: _settings.value.autoHideKinds,
             onSaved: (jpeg) =>
                 _showThumbnail(jpeg.bytes, portrait: jpeg.width <= jpeg.height),
