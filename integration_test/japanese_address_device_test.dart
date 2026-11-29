@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:camereon/core/detection/region_detector.dart';
-import 'package:camereon/core/photo/method_channel_photo_saver.dart';
+import 'package:camereon/services/photo_saver.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:camereon/features/editor/photo_editor_screen.dart';
@@ -18,7 +18,7 @@ class RecordingSaver implements PhotoSaver {
   RedactedJpeg? saved;
   @override
   Future<SaveResult> save(RedactedJpeg jpeg) async {
-    final result = await MethodChannelPhotoSaver().save(jpeg);
+    final result = await PlatformPhotoSaver().save(jpeg);
     if (result is SaveSucceeded) saved = jpeg;
     return result;
   }

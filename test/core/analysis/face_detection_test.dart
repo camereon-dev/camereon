@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
-import 'package:camereon/core/analysis/infrastructure/mlkit_face_detector.dart';
+import 'package:camereon/core/analysis/face_region.dart';
+import 'package:camereon/services/face_detector.dart';
 import 'package:camereon/core/photo/hide_region.dart';
+import 'package:camereon/core/photo/analysis_pixels.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,8 +47,14 @@ void main() {
   );
   test('channel returns candidates without any model store', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(MlKitFaceDetector.channel, (call) async {
+        .setMockMethodCallHandler(PlatformFaceDetector.defaultChannel, (
+          call,
+        ) async {
           expect(call.method, 'detect');
+          // The shared analysis pixels go out, not the encoded photo.
+          final args = call.arguments as Map;
+          expect((args['width'], args['height']), (50, 100));
+          expect((args['bytes'] as Uint8List).length, 50 * 100 * 4);
           return {
             'width': 100,
             'height': 200,
@@ -57,11 +65,11 @@ void main() {
         });
     addTearDown(
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(MlKitFaceDetector.channel, null),
+          .setMockMethodCallHandler(PlatformFaceDetector.defaultChannel, null),
     );
-    final faces = await MlKitFaceDetector().detect(
-      SourcePhoto(bytes: Uint8List(0), width: 300, height: 600),
-    );
+    final faces = await PlatformFaceDetector(
+      pixels: (_) async => RawPixels(Uint8List(50 * 100 * 4), 50, 100),
+    ).detect(SourcePhoto(bytes: Uint8List(0), width: 300, height: 600));
     expect(faces.single.id, 'face-0');
     expect(faces.single.region.left, 21);
   });
@@ -153,7 +161,9 @@ void main() {
 
   test('channel accepts bounds with an outline', () async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(MlKitFaceDetector.channel, (call) async {
+        .setMockMethodCallHandler(PlatformFaceDetector.defaultChannel, (
+          call,
+        ) async {
           return {
             'width': 100,
             'height': 100,
@@ -176,11 +186,11 @@ void main() {
         });
     addTearDown(
       () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(MlKitFaceDetector.channel, null),
+          .setMockMethodCallHandler(PlatformFaceDetector.defaultChannel, null),
     );
-    final faces = await MlKitFaceDetector().detect(
-      SourcePhoto(bytes: Uint8List(0), width: 100, height: 100),
-    );
+    final faces = await PlatformFaceDetector(
+      pixels: (_) async => RawPixels(Uint8List(100 * 100 * 4), 100, 100),
+    ).detect(SourcePhoto(bytes: Uint8List(0), width: 100, height: 100));
     expect(faces.map((f) => f.region.shape), [
       HideShape.polygon,
       HideShape.ellipse,

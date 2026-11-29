@@ -1,5 +1,5 @@
 import 'package:camereon/core/photo/photo_images.dart';
-import 'package:camereon/core/photo/photo_sharer.dart';
+import 'package:camereon/services/photo_sharer.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

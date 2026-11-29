@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'photo_library.dart';
+import '../../services/photo_library.dart';
 
 /// What the user chose in [LibraryScreen].
 sealed class LibraryChoice {

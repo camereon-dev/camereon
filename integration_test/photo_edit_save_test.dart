@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:camereon/app.dart';
-import 'package:camereon/core/photo/method_channel_photo_saver.dart';
+import 'package:camereon/services/photo_saver.dart';
 import 'package:camereon/core/photo/flutter_photo_processor.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
@@ -20,7 +20,7 @@ import '../test/support/photo_fixtures.dart';
 import 'editor_support.dart';
 
 class RecordingSaver implements PhotoSaver {
-  final delegate = MethodChannelPhotoSaver();
+  final delegate = PlatformPhotoSaver();
   RedactedJpeg? saved;
   @override
   Future<SaveResult> save(RedactedJpeg jpeg) async {

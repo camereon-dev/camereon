@@ -13,6 +13,7 @@ iPhoneはMacからPersonal Teamで直接インストールする。[導入・再
 [ベータ版の取得・運用](docs/beta-releases.md) / [今回の定義・完了条件](docs/bootstrap-definition.md) / [プロダクト全体の MVP 定義](docs/mvp-definition.md) / [検証記録](docs/verification.md) / [今後のアイデア](docs/ideas.md)
 
 チームで作業を分担する場合は [共有仕様と分担の進め方](docs/team-development.md) を参照する。
+コードの層の分け方と写真の処理の流れは [アーキテクチャ](docs/architecture.md) を参照する。
 
 撮影後の自動検出は [オンデバイス解析の設計案](docs/ai-analysis-design.md) を参照する。OCR と VLM の単独検証、共通の入出力、本体への結合方針をまとめている。
 

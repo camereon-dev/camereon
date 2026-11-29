@@ -1,5 +1,4 @@
 import Flutter
-import ImageIO
 import MLKitFaceDetection
 import MLKitVision
 import UIKit
@@ -22,6 +21,37 @@ struct PixelImage {
     width = w
     height = h
   }
+
+  /// The pixels as an image, without copying them through an encoder.
+  func cgImage() throws -> CGImage {
+    guard let provider = CGDataProvider(data: Data(bytes) as CFData),
+      let image = CGImage(
+        width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
+        bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
+        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+    else { throw DetectionError() }
+    return image
+  }
+}
+
+/// [image] shrunk so its longest side is at most [side]; unchanged if smaller.
+func shrink(_ image: CGImage, to side: Int) throws -> CGImage {
+  let longest = max(image.width, image.height)
+  guard longest > side else { return image }
+  let scale = Double(side) / Double(longest)
+  let w = max(1, Int((Double(image.width) * scale).rounded()))
+  let h = max(1, Int((Double(image.height) * scale).rounded()))
+  guard
+    let context = CGContext(
+      data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+      space: CGColorSpaceCreateDeviceRGB(),
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+  else { throw DetectionError() }
+  context.interpolationQuality = .high
+  context.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+  guard let shrunk = context.makeImage() else { throw DetectionError() }
+  return shrunk
 }
 
 /// Face detection and Japanese OCR. Each kind runs one request at a time on a
@@ -70,13 +100,7 @@ final class DetectionBridge {
 
   private static func japaneseOcr(_ arguments: [String: Any]) throws -> [String: Any] {
     let pixels = try PixelImage(arguments, limit: 2560)
-    guard let provider = CGDataProvider(data: Data(pixels.bytes) as CFData),
-      let image = CGImage(width: pixels.width, height: pixels.height,
-        bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: pixels.width * 4,
-        space: CGColorSpaceCreateDeviceRGB(),
-        bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue),
-        provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-    else { throw DetectionError() }
+    let image = try pixels.cgImage()
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     guard try request.supportedRecognitionLanguages().contains("ja-JP") else {
@@ -107,23 +131,10 @@ final class DetectionBridge {
     return ["lines": lines, "truncated": observations.count > 1000]
   }
 
+  /// Faces in the RGBA pixels Dart decoded for OCR; the photo is not
+  /// decoded again here.
   private static func faces(_ arguments: [String: Any]) throws -> [String: Any] {
-    guard let bytes = arguments["bytes"] as? FlutterStandardTypedData,
-      let width = arguments["width"] as? Int, let height = arguments["height"] as? Int,
-      width > 0, height > 0, width <= 25_000_000 / height,
-      bytes.data.count <= 128 * 1024 * 1024,
-      let source = CGImageSourceCreateWithData(bytes.data as CFData, nil),
-      let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-      properties[kCGImagePropertyPixelWidth] as? Int == width,
-      properties[kCGImagePropertyPixelHeight] as? Int == height,
-      let cg = CGImageSourceCreateThumbnailAtIndex(
-        source, 0,
-        [
-          kCGImageSourceCreateThumbnailFromImageAlways: true,
-          kCGImageSourceCreateThumbnailWithTransform: true,
-          kCGImageSourceThumbnailMaxPixelSize: 1600,
-        ] as CFDictionary)
-    else { throw DetectionError() }
+    let cg = try shrink(PixelImage(arguments, limit: 4096).cgImage(), to: 1600)
     let minFaceSize = arguments["minFaceSize"] as? Double ?? 0.02
     guard minFaceSize.isFinite, minFaceSize > 0, minFaceSize <= 1 else { throw DetectionError() }
     let options = FaceDetectorOptions()

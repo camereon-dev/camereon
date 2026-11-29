@@ -1,4 +1,4 @@
-import 'package:camereon/core/app_version.dart';
+import 'package:camereon/ui/app_version.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';

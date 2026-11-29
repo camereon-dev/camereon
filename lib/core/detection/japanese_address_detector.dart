@@ -1,22 +1,25 @@
-import 'package:flutter/services.dart';
+import 'dart:ui';
 
+import '../photo/analysis_pixels.dart';
 import '../photo/hide_region.dart';
 import '../photo/photo_images.dart';
 import 'address_detection_mode.dart';
 import 'region_detector.dart';
 import 'place_name_dictionary.dart';
 import 'japanese_phone_number_detector.dart';
+import 'text_recognizer.dart';
 
-/// Shared Japanese OCR for address/phone regions. Text is never logged or stored.
+/// Finds addresses and phone numbers in recognized text. The OCR itself is
+/// the injected [TextRecognizer]; this class only decides what to hide.
 class JapaneseAddressDetector implements RegionDetector {
   JapaneseAddressDetector({
-    MethodChannel? channel,
+    required this._recognizer,
     this.addressMode = AddressDetectionMode.placeNames,
-    this._nativeTimeout = const Duration(seconds: 60),
-  }) : _channel = channel ?? const MethodChannel('dev.camereon/japanese_ocr');
+    this._pixels = analysisPixels,
+  });
   final AddressDetectionMode addressMode;
-  final MethodChannel _channel;
-  final Duration _nativeTimeout;
+  final TextRecognizer _recognizer;
+  final Future<RawPixels> Function(SourcePhoto) _pixels;
   bool _working = false;
 
   @override
@@ -27,66 +30,26 @@ class JapaneseAddressDetector implements RegionDetector {
       final dictionary = addressMode == AddressDetectionMode.off
           ? null
           : await PlaceNameDictionary.load();
-      final pixels = await rawThumbnail(photo, 2560);
-      final response = await _channel
-          .invokeMapMethod<String, dynamic>('detect', {
-            'bytes': pixels.bytes,
-            'width': pixels.width,
-            'height': pixels.height,
-          })
-          .timeout(
-            _nativeTimeout,
-            onTimeout: () => throw const RegionDetectionException(),
-          );
-      if (response == null ||
-          response['lines'] is! List ||
-          (response['lines'] as List).length > 1000) {
-        throw const RegionDetectionException();
-      }
-      final lines = <List<AddressGlyph>>[];
-      var count = 0;
-      for (final line in response['lines'] as List) {
-        if (line is! List) throw const RegionDetectionException();
-        final glyphs = <AddressGlyph>[];
-        for (final item in line) {
-          if (++count > 30000 ||
-              item is! Map ||
-              item['text'] is! String ||
-              (item['text'] as String).length > 100 ||
-              item['box'] is! List) {
-            throw const RegionDetectionException();
-          }
-          final box = item['box'] as List;
-          if (box.length != 4 || box.any((v) => v is! num || !v.isFinite)) {
-            throw const RegionDetectionException();
-          }
-          final r = Rect.fromLTRB(
-            (box[0] as num).toDouble(),
-            (box[1] as num).toDouble(),
-            (box[2] as num).toDouble(),
-            (box[3] as num).toDouble(),
-          );
-          if (r.left < 0 ||
-              r.top < 0 ||
-              r.right > pixels.width ||
-              r.bottom > pixels.height ||
-              r.isEmpty) {
-            throw const RegionDetectionException();
-          }
-          glyphs.add(
-            AddressGlyph(
-              item['text'] as String,
-              Rect.fromLTRB(
-                r.left * photo.width / pixels.width,
-                r.top * photo.height / pixels.height,
-                r.right * photo.width / pixels.width,
-                r.bottom * photo.height / pixels.height,
+      final pixels = await _pixels(photo);
+      final text = await _recognizer.recognize(pixels);
+      // Back from the analysed pixels to the photo's own coordinates.
+      final sx = photo.width / pixels.width;
+      final sy = photo.height / pixels.height;
+      final lines = [
+        for (final line in text.lines)
+          [
+            for (final g in line)
+              AddressGlyph(
+                g.text,
+                Rect.fromLTRB(
+                  g.box.left * sx,
+                  g.box.top * sy,
+                  g.box.right * sx,
+                  g.box.bottom * sy,
+                ),
               ),
-            ),
-          );
-        }
-        lines.add(glyphs);
-      }
+          ],
+      ];
       final phones = japanesePhoneNumberCandidates(
         [
           for (final line in lines)
@@ -120,7 +83,7 @@ class JapaneseAddressDetector implements RegionDetector {
           ),
           ...phones,
         ],
-        truncated: response['truncated'] == true || phones.length >= 100,
+        truncated: text.truncated || phones.length >= 100,
       );
     } catch (_) {
       throw const RegionDetectionException();

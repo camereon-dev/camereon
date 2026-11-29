@@ -4,21 +4,21 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/detection/japanese_address_detector.dart';
 import '../../core/detection/region_detector.dart';
 import '../../core/photo/photo_images.dart';
+import '../../services/app_services.dart';
+import '../../services/device_rotation.dart';
+import '../../services/photo_library.dart';
 import '../editor/photo_editor_screen.dart';
 import '../settings/settings_screen.dart';
 import '../settings/settings_store.dart';
 import 'camera_session.dart';
-import 'device_rotation.dart';
 import 'library_screen.dart';
 import 'library_thumbnail.dart';
-import 'photo_library.dart';
 import 'widgets/camera_buttons.dart';
 import 'widgets/camera_layout.dart';
 import 'widgets/camera_message.dart';
-
-const _photoPicker = MethodChannel('dev.camereon/photo_picker');
 
 /// 起動直後に表示するカメラ画面。開いたらすぐにプレビューを始めて撮影できる。
 ///
@@ -26,10 +26,13 @@ const _photoPicker = MethodChannel('dev.camereon/photo_picker');
 /// [LibraryThumbnail] が持つ。この画面は写真の入口（撮影・写真一覧・
 /// システムの選択画面・サンプル）から編集画面へ渡すことと、配置を担当する。
 class CameraScreen extends StatefulWidget {
-  const CameraScreen({super.key, this.settings});
+  const CameraScreen({super.key, this.settings, this.services});
 
   /// 起動をまたいで保存される設定。渡さない場合はこの起動の間だけ既定値を使う。
   final SettingsController? settings;
+
+  /// 端末の機能（写真ライブラリ・保存・検出など）。渡さない場合は実機のもの。
+  final AppServices? services;
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -41,9 +44,10 @@ class _CameraScreenState extends State<CameraScreen>
   late final SettingsController _settings =
       widget.settings ??
       (_ownedSettings = SettingsController(MemorySettingsStore()));
+  late final AppServices _services = widget.services ?? AppServices();
   late final _camera = CameraSession(resolution: _settings.value.resolution);
   final _rotation = DeviceRotation();
-  final _library = PhotoLibrary();
+  late final PhotoLibrary _library = _services.library;
   late final _thumbnail = LibraryThumbnail(
     _library,
     side: (3 * LibraryButton.size).round(),
@@ -204,7 +208,7 @@ class _CameraScreenState extends State<CameraScreen>
 
   Future<void> _pickWithSystemPicker() => _capturing(() async {
     try {
-      final bytes = await _photoPicker.invokeMethod<Uint8List>('pick');
+      final bytes = await _services.picker.pick();
       if (bytes == null || !mounted) return;
       await _editPhoto(XFile.fromData(bytes, name: 'selected_photo'));
     } catch (_) {
@@ -230,7 +234,14 @@ class _CameraScreenState extends State<CameraScreen>
             photo: photo,
             placeholder: placeholder,
             initialCandidates: initialCandidates,
-            addressMode: _settings.value.addressMode,
+            saver: _services.saver,
+            sharer: _services.sharer,
+            faceDetector: _services.faces,
+            addressDetector: JapaneseAddressDetector(
+              recognizer: _services.text,
+              addressMode: _settings.value.addressMode,
+            ),
+            systemSettings: _services.systemSettings,
             autoHideKinds: _settings.value.autoHideKinds,
             onSaved: (jpeg) => _thumbnail.show(
               jpeg.bytes,
@@ -254,6 +265,7 @@ class _CameraScreenState extends State<CameraScreen>
     MaterialPageRoute(
       builder: (_) => SettingsScreen(
         settings: _settings,
+        appInfo: _services.appInfo,
         onOpenSample: () => unawaited(_openSample()),
       ),
     ),
@@ -274,7 +286,11 @@ class _CameraScreenState extends State<CameraScreen>
                 ? 1 / controller.value.aspectRatio
                 : null,
             preview: issue != null
-                ? CameraMessage(issue: issue, onRetry: _openCamera)
+                ? CameraMessage(
+                    issue: issue,
+                    onRetry: _openCamera,
+                    onOpenSettings: _services.systemSettings.open,
+                  )
                 : controller == null
                 ? const SizedBox.expand()
                 : Stack(

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:camereon/core/detection/address_detection_mode.dart';
 import 'package:camereon/core/detection/place_name_dictionary.dart';
 import 'package:camereon/core/detection/japanese_address_detector.dart';
+import 'package:camereon/services/text_recognizer.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:flutter/services.dart';
@@ -415,8 +416,9 @@ void main() {
         ],
       },
     );
-    final result = await JapaneseAddressDetector(channel: channel)
-        .detect(photo);
+    final result = await JapaneseAddressDetector(
+      recognizer: PlatformTextRecognizer(channel: channel),
+    ).detect(photo);
     expect(result.candidates, hasLength(4));
     expect(
       result.candidates.every((c) => c.kind == CandidateKind.address),
@@ -440,7 +442,9 @@ void main() {
         },
       );
       await expectLater(
-        JapaneseAddressDetector(channel: channel).detect(photo),
+        JapaneseAddressDetector(
+          recognizer: PlatformTextRecognizer(channel: channel),
+        ).detect(photo),
         throwsA(isA<RegionDetectionException>()),
       );
     }
@@ -452,8 +456,10 @@ void main() {
     );
     await expectLater(
       JapaneseAddressDetector(
-        channel: channel,
-        nativeTimeout: const Duration(milliseconds: 50),
+        recognizer: PlatformTextRecognizer(
+          channel: channel,
+          timeout: const Duration(milliseconds: 50),
+        ),
       ).detect(photo),
       throwsA(isA<RegionDetectionException>()),
     );

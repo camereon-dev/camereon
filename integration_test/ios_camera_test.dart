@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:camera/camera.dart';
-import 'package:camereon/core/photo/method_channel_photo_saver.dart';
+import 'package:camereon/services/photo_saver.dart';
 import 'package:camereon/core/photo/flutter_photo_processor.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
@@ -45,7 +45,7 @@ void main() {
         imageHeight: source.height,
       )!;
       final jpeg = await processor.redact(source, [region]);
-      expect(await MethodChannelPhotoSaver().save(jpeg), isA<SaveSucceeded>());
+      expect(await PlatformPhotoSaver().save(jpeg), isA<SaveSucceeded>());
     } finally {
       await controller.dispose();
       if (capture != null && await File(capture.path).exists()) {

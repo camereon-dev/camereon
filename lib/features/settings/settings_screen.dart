@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../core/app_version.dart';
+import '../../services/app_info.dart';
+import '../../ui/app_version.dart';
 import '../../core/detection/address_detection_mode.dart';
 import '../../core/detection/place_name_dictionary.dart';
 import '../../ui/glass_photo_chrome.dart';
@@ -9,9 +10,15 @@ import 'settings_store.dart';
 
 /// Changes apply as soon as they are made; there is nothing to confirm.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.settings, this.onOpenSample});
+  const SettingsScreen({
+    super.key,
+    required this.settings,
+    this.onOpenSample,
+    this.appInfo = const AppInfo(),
+  });
 
   final SettingsController settings;
+  final AppInfo appInfo;
 
   /// Opens the bundled sample photo in the editor, after leaving settings.
   final VoidCallback? onOpenSample;
@@ -130,9 +137,9 @@ class SettingsScreen extends StatelessWidget {
                       );
                     },
                   ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: AppVersion(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: AppVersion(info: appInfo),
                   ),
                 ],
               ),
