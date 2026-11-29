@@ -1,6 +1,6 @@
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/hide_region.dart';
-import 'package:camereon/features/camera/captured_photo_screen.dart';
+import 'package:camereon/features/editor/photo_editor_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

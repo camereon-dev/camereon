@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
-import 'package:camereon/features/detection/candidate_overlay.dart';
+import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

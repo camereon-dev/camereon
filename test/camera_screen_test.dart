@@ -3,11 +3,11 @@ import 'dart:ui';
 
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:camereon/app.dart';
-import 'package:camereon/features/camera/captured_photo_screen.dart';
+import 'package:camereon/features/editor/photo_editor_screen.dart';
 import 'package:camereon/core/detection/place_name_dictionary.dart';
 import 'package:camereon/core/detection/region_detector.dart';
-import 'package:camereon/features/detection/candidate_overlay.dart';
-import 'package:camereon/features/camera/glass_photo_chrome.dart';
+import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
+import 'package:camereon/ui/glass_photo_chrome.dart';
 import 'package:camereon/features/settings/app_settings.dart';
 import 'package:camereon/features/settings/settings_screen.dart';
 import 'package:camereon/features/settings/settings_store.dart';
@@ -206,7 +206,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(camera.captureOrientations, [DeviceOrientation.landscapeRight]);
     expect(camera.pictures, 1);
-    expect(find.byType(CapturedPhotoScreen), findsOneWidget);
+    expect(find.byType(PhotoEditorScreen), findsOneWidget);
   });
 
   testWidgets('向きが届かない端末（iOS）では撮影向きを固定しない', (tester) async {
@@ -220,7 +220,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(camera.pictures, 1);
-    expect(find.byType(CapturedPhotoScreen), findsOneWidget);
+    expect(find.byType(PhotoEditorScreen), findsOneWidget);
     expect(camera.captureOrientations, isEmpty);
   });
 
@@ -238,7 +238,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(camera.pictures, 1);
-    expect(find.byType(CapturedPhotoScreen), findsOneWidget);
+    expect(find.byType(PhotoEditorScreen), findsOneWidget);
     expect(camera.disposed, contains(0));
     expect(find.byTooltip('撮り直す'), findsOneWidget);
 
@@ -329,7 +329,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<CapturedPhotoScreen>(find.byType(CapturedPhotoScreen))
+          .widget<PhotoEditorScreen>(find.byType(PhotoEditorScreen))
           .autoHideKinds,
       {CandidateKind.address, CandidateKind.phone},
     );
@@ -501,7 +501,7 @@ void main() {
       expect(find.text('編集を破棄しますか？'), findsOneWidget);
       await tester.tap(find.text('破棄する'));
       await tester.pumpAndSettle();
-      expect(find.byType(CapturedPhotoScreen), findsNothing);
+      expect(find.byType(PhotoEditorScreen), findsNothing);
       expect(find.byTooltip('写真を選んで編集'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
@@ -619,7 +619,7 @@ void main() {
     // The photo just saved shows even without library access.
     await pumpUntil(find.byKey(const ValueKey('library-thumbnail')));
     await tester.pumpAndSettle();
-    expect(find.byType(CapturedPhotoScreen), findsNothing);
+    expect(find.byType(PhotoEditorScreen), findsNothing);
     expect(find.byKey(const ValueKey('library-thumbnail')), findsOneWidget);
 
     await tester.tap(find.byTooltip('写真を選んで編集'));
@@ -748,7 +748,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.byType(CapturedPhotoScreen), findsOneWidget);
+    expect(find.byType(PhotoEditorScreen), findsOneWidget);
     // The editor opened before the camera finished closing.
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 50)),

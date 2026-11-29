@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/app_version.dart';
 import '../../core/detection/address_detection_mode.dart';
 import '../../core/detection/place_name_dictionary.dart';
-import '../camera/glass_photo_chrome.dart';
+import '../../ui/glass_photo_chrome.dart';
 import 'app_settings.dart';
 import 'settings_store.dart';
 

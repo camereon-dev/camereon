@@ -10,8 +10,8 @@ import 'package:camereon/core/photo/method_channel_photo_saver.dart';
 import 'package:camereon/core/photo/flutter_photo_processor.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
-import 'package:camereon/features/camera/captured_photo_screen.dart';
-import 'package:camereon/features/detection/candidate_overlay.dart';
+import 'package:camereon/features/editor/photo_editor_screen.dart';
+import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -189,7 +189,7 @@ void main() {
       final saver = _RecordingSaver();
       await tester.pumpWidget(
         MaterialApp(
-          home: CapturedPhotoScreen(
+          home: PhotoEditorScreen(
             photo: XFile.fromData(bytes),
             addressDetector: detector,
             saver: saver,

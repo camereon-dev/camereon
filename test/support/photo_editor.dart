@@ -10,8 +10,8 @@ import 'package:camereon/core/photo/photo_processor.dart';
 import 'package:camereon/core/photo/frosted_preview.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:camereon/core/photo/photo_sharer.dart';
-import 'package:camereon/features/camera/captured_photo_screen.dart';
-import 'package:camereon/features/detection/candidate_overlay.dart';
+import 'package:camereon/features/editor/photo_editor_screen.dart';
+import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
 import 'package:camereon/features/settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -149,7 +149,7 @@ Future<void> open(
 }) async {
   await tester.pumpWidget(
     MaterialApp(
-      home: CapturedPhotoScreen(
+      home: PhotoEditorScreen(
         photo: XFile.fromData(processor.source.bytes),
         processor: processor,
         saver: saver,

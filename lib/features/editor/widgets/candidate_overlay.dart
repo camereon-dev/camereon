@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
-import '../../core/detection/region_detector.dart';
-import '../../core/photo/hide_region.dart';
-import '../camera/glass_photo_chrome.dart';
+import '../../../core/detection/region_detector.dart';
+import '../../../core/photo/hide_region.dart';
+import '../../../ui/glass_photo_chrome.dart';
 
 /// Frames are the controls. Selection is keyed by candidate, never geometry.
 /// Each frame follows the candidate's shape (oval, outline, box) and is drawn

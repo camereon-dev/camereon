@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/photo/photo_images.dart';
-import 'package:camereon/features/analysis/face_detection_controller.dart';
+import 'package:camereon/features/editor/face_detection_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class PendingDetector implements PhotoFaceDetector {
