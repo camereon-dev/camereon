@@ -1,6 +1,6 @@
 import 'dart:convert';
 
-import 'package:camereon/core/photo/method_channel_photo_saver.dart';
+import 'package:camereon/services/photo_saver.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:flutter/services.dart';
@@ -19,7 +19,7 @@ void main() {
       width: 48,
       height: 32,
     );
-    expect(await MethodChannelPhotoSaver().save(jpeg), isA<SaveSucceeded>());
+    expect(await PlatformPhotoSaver().save(jpeg), isA<SaveSucceeded>());
   });
 
   testWidgets('native saver rejects non-JPEG bytes', (tester) async {

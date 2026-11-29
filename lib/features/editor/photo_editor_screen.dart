@@ -6,17 +6,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/analysis/face_detection.dart';
-import '../../core/analysis/infrastructure/mlkit_face_detector.dart';
 import '../../core/detection/address_detection_mode.dart';
 import '../../core/detection/japanese_address_detector.dart';
 import '../../core/detection/region_detector.dart';
 import '../../core/photo/flutter_photo_processor.dart';
 import '../../core/photo/frosted_preview.dart';
-import '../../core/photo/method_channel_photo_saver.dart';
 import '../../core/photo/photo_images.dart';
 import '../../core/photo/photo_processor.dart';
 import '../../core/photo/photo_saver.dart';
 import '../../core/photo/photo_sharer.dart';
+import '../../services/face_detector.dart';
+import '../../services/photo_saver.dart';
+import '../../services/photo_sharer.dart';
+import '../../services/system_settings.dart';
+import '../../services/text_recognizer.dart';
 import '../../ui/glass_photo_chrome.dart';
 import 'photo_editor_controller.dart';
 import 'widgets/brush_loupe.dart';
@@ -56,6 +59,7 @@ class PhotoEditorScreen extends StatefulWidget {
     },
     this.onSaved,
     this.placeholder,
+    this.systemSettings = const SystemSettings(),
   });
 
   final XFile photo;
@@ -83,6 +87,9 @@ class PhotoEditorScreen extends StatefulWidget {
   /// A small image of [photo] to show, blurred, while the photo loads.
   final Uint8List? placeholder;
 
+  /// Opens the app's system settings when saving needs a permission.
+  final SystemSettings systemSettings;
+
   @override
   State<PhotoEditorScreen> createState() => _PhotoEditorScreenState();
 }
@@ -92,12 +99,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   late final _editor = PhotoEditorController(
     photo: widget.photo,
     processor: widget.processor ?? FlutterPhotoProcessor(),
-    saver: widget.saver ?? MethodChannelPhotoSaver(),
+    saver: widget.saver ?? PlatformPhotoSaver(),
     sharer: widget.sharer ?? PlatformPhotoSharer(),
-    faceDetector: widget.faceDetector ?? MlKitFaceDetector(),
+    faceDetector: widget.faceDetector ?? PlatformFaceDetector(),
     textDetector:
         widget.addressDetector ??
-        JapaneseAddressDetector(addressMode: widget.addressMode),
+        JapaneseAddressDetector(
+          recognizer: PlatformTextRecognizer(),
+          addressMode: widget.addressMode,
+        ),
     previewer: widget.previewer ?? FrostedPreviewer(),
     autoHideKinds: widget.autoHideKinds,
     initialCandidates: widget.initialCandidates,
@@ -317,12 +327,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
         );
 
   Future<void> _openSettings() async {
-    try {
-      await const MethodChannel('dev.camereon/app_settings')
-          .invokeMethod<void>('open');
-    } catch (_) {
-      /* Keep the edited image and allow another save attempt. */
-    }
+    // On failure the edited photo stays, and saving can be tried again.
+    await widget.systemSettings.open();
   }
 
   @override

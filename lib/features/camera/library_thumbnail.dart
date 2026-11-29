@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
-import 'photo_library.dart';
+import '../../services/photo_library.dart';
 
 /// The image on the camera's library button: the newest library photo, or
 /// the photo just saved here. Only a small decoded image is kept.

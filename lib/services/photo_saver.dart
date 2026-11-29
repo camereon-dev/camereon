@@ -1,10 +1,11 @@
 import 'package:flutter/services.dart';
 
-import 'photo_images.dart';
-import 'photo_saver.dart';
+import '../core/photo/photo_images.dart';
+import '../core/photo/photo_saver.dart';
 
-class MethodChannelPhotoSaver implements PhotoSaver {
-  MethodChannelPhotoSaver({MethodChannel? channel})
+/// Saves through the native side: MediaStore on Android, Photos on iOS.
+class PlatformPhotoSaver implements PhotoSaver {
+  PlatformPhotoSaver({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('dev.camereon/photo_saver');
 
   final MethodChannel _channel;

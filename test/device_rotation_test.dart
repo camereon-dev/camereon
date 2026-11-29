@@ -1,4 +1,4 @@
-import 'package:camereon/features/camera/device_rotation.dart';
+import 'package:camereon/services/device_rotation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 

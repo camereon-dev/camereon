@@ -1,5 +1,6 @@
 import 'package:camereon/core/detection/address_detection_mode.dart';
 import 'package:camereon/core/detection/japanese_address_detector.dart';
+import 'package:camereon/services/text_recognizer.dart';
 import 'package:camereon/core/detection/japanese_phone_number_detector.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/photo_images.dart';
@@ -51,8 +52,9 @@ void main() {
         width: 400,
         height: 240,
       );
-      final result = await JapaneseAddressDetector(channel: channel)
-          .detect(photo);
+      final result = await JapaneseAddressDetector(
+        recognizer: PlatformTextRecognizer(channel: channel),
+      ).detect(photo);
       expect(calls, 1);
       expect(
         result.candidates.where((c) => c.kind == CandidateKind.address),
@@ -76,7 +78,7 @@ void main() {
         isFalse,
       );
       final off = await JapaneseAddressDetector(
-        channel: channel,
+        recognizer: PlatformTextRecognizer(channel: channel),
         addressMode: AddressDetectionMode.off,
       ).detect(photo);
       expect(

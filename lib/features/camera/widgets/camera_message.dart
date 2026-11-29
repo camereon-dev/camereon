@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../camera_session.dart';
 
-const _appSettings = MethodChannel('dev.camereon/app_settings');
-
 /// Why the camera cannot show a preview, and what the user can do about it.
 class CameraMessage extends StatelessWidget {
-  const CameraMessage({super.key, required this.issue, required this.onRetry});
+  const CameraMessage({
+    super.key,
+    required this.issue,
+    required this.onRetry,
+    required this.onOpenSettings,
+  });
 
   final CameraIssue issue;
   final VoidCallback onRetry;
+  final VoidCallback onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -81,10 +84,7 @@ class CameraMessage extends StatelessWidget {
           if (issue == CameraIssue.permissionDenied ||
               issue == CameraIssue.permissionSettingsRequired) ...[
             const SizedBox(height: 8),
-            TextButton(
-              onPressed: () => _appSettings.invokeMethod<void>('open'),
-              child: const Text('設定を開く'),
-            ),
+            TextButton(onPressed: onOpenSettings, child: const Text('設定を開く')),
           ],
         ],
       ),

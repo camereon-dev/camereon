@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/analysis/face_detection.dart';
 import '../../core/detection/region_detector.dart';
+import '../../core/photo/analysis_pixels.dart';
 import '../../core/photo/hide_region.dart';
 import '../../core/photo/photo_images.dart';
 import 'face_detection_controller.dart';
@@ -37,6 +38,7 @@ class DetectionSession extends ChangeNotifier {
   bool _textFailed = false;
   bool _truncated = false;
   bool _started = false;
+  SourcePhoto? _photo;
   int _epoch = 0;
   bool _disposed = false;
 
@@ -78,6 +80,7 @@ class DetectionSession extends ChangeNotifier {
       return;
     }
     _started = true;
+    _photo = photo;
     unawaited(_faces.detect(photo));
     unawaited(_detectText(photo));
   }
@@ -85,6 +88,7 @@ class DetectionSession extends ChangeNotifier {
   /// Runs again whatever failed or was interrupted.
   void retry(SourcePhoto photo) {
     if (!canRetry) return;
+    _photo = photo;
     if (_faces.canRetry) unawaited(_faces.detect(photo));
     unawaited(_detectText(photo));
   }
@@ -110,7 +114,15 @@ class DetectionSession extends ChangeNotifier {
         return frame;
       });
     }
+    _releasePixelsWhenIdle();
     notifyListeners();
+  }
+
+  /// Both detectors share one decoded copy of the photo; free it once
+  /// neither needs it. A retry decodes again.
+  void _releasePixelsWhenIdle() {
+    final photo = _photo;
+    if (photo != null && !scanning) releaseAnalysisPixels(photo);
   }
 
   Future<void> _detectText(SourcePhoto photo) async {
@@ -138,6 +150,7 @@ class DetectionSession extends ChangeNotifier {
     } finally {
       if (!_disposed && epoch == _epoch) {
         _textRunning = false;
+        _releasePixelsWhenIdle();
         notifyListeners();
       }
     }
@@ -155,6 +168,8 @@ class DetectionSession extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _epoch++;
+    final photo = _photo;
+    if (photo != null) releaseAnalysisPixels(photo);
     _faces.removeListener(_facesChanged);
     _faces.dispose();
     super.dispose();

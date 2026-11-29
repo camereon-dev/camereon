@@ -4,8 +4,8 @@ import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:camereon/core/analysis/face_detection.dart';
-import 'package:camereon/core/analysis/infrastructure/mlkit_face_detector.dart';
-import 'package:camereon/core/photo/method_channel_photo_saver.dart';
+import 'package:camereon/services/face_detector.dart';
+import 'package:camereon/services/photo_saver.dart';
 import 'package:camereon/core/photo/flutter_photo_processor.dart';
 import 'package:camereon/core/photo/image_photo_processor.dart';
 import 'package:camereon/core/photo/photo_images.dart';
@@ -28,7 +28,7 @@ class ObservedDetector implements PhotoFaceDetector {
   Future<List<FaceCandidate>> detect(SourcePhoto source) async {
     photo = source;
     try {
-      final faces = await MlKitFaceDetector().detect(source);
+      final faces = await PlatformFaceDetector().detect(source);
       completed.complete(faces);
       return faces;
     } catch (error, stack) {
@@ -42,7 +42,7 @@ class ObservedSaver implements PhotoSaver {
   RedactedJpeg? saved;
   @override
   Future<SaveResult> save(RedactedJpeg jpeg) async {
-    final result = await MethodChannelPhotoSaver().save(jpeg);
+    final result = await PlatformPhotoSaver().save(jpeg);
     if (result is SaveSucceeded) saved = jpeg;
     return result;
   }
@@ -176,7 +176,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final processor = FlutterPhotoProcessor();
-      final detector = MlKitFaceDetector();
+      final detector = PlatformFaceDetector();
       final upright = img.decodeImage(bytes)!;
       final cases = <String, img.Image>{
         'frontal': upright,

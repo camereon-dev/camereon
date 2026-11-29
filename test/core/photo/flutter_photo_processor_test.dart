@@ -99,4 +99,41 @@ void main() {
       await expectLater(attempt(), throwsA(isA<PhotoProcessingException>()));
     }
   });
+
+  group('plain PNGs are used as is', () {
+    img.Image picture() {
+      final image = img.Image(width: 40, height: 30);
+      img.fill(image, color: img.ColorRgb8(10, 120, 200));
+      return image;
+    }
+
+    test('a PNG without metadata skips decoding and re-encoding', () async {
+      final png = Uint8List.fromList(img.encodePng(picture()));
+      expect(isPlainPng(png), isTrue);
+      final source = await processor.normalize(png);
+      expect(source.bytes, png);
+      expect((source.width, source.height), (40, 30));
+      expect(() => source.bytes[0] = 0, throwsUnsupportedError);
+    });
+
+    test('a PNG with text metadata is re-encoded without it', () async {
+      final image = picture()..addTextData({'Location': '35.6,139.7'});
+      final png = Uint8List.fromList(img.encodePng(image));
+      expect(pngChunks(png), contains('tEXt'));
+      expect(isPlainPng(png), isFalse);
+      final source = await processor.normalize(png);
+      expect(pngChunks(source.bytes), isNot(contains('tEXt')));
+      expect((source.width, source.height), (40, 30));
+    });
+
+    test('truncated or foreign data is not plain', () {
+      final png = Uint8List.fromList(img.encodePng(picture()));
+      expect(
+        isPlainPng(Uint8List.sublistView(png, 0, png.length - 4)),
+        isFalse,
+      );
+      expect(isPlainPng(metadataJpeg(orientation: 1)), isFalse);
+      expect(isPlainPng(Uint8List(0)), isFalse);
+    });
+  });
 }

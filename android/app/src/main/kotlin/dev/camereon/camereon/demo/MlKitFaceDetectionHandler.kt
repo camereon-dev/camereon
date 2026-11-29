@@ -1,7 +1,6 @@
 package dev.camereon.camereon.demo
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
@@ -12,11 +11,15 @@ import com.google.mlkit.vision.face.FaceDetection
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
+import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
 
-/** One in-flight request. Images never touch disk; no Gemma dependencies. */
+/**
+ * One in-flight request. Takes the RGBA pixels Dart already decoded for text
+ * recognition, so the photo is not decoded again here. Images never touch disk.
+ */
 class MlKitFaceDetectionHandler(messenger: BinaryMessenger) {
     companion object {
         // Outlines cost one extra inference per face; past this many faces the
@@ -45,8 +48,8 @@ class MlKitFaceDetectionHandler(messenger: BinaryMessenger) {
                 // Smallest head width as a fraction of the image width. 0.02 found
                 // four more faces than 0.05 in a crowded gallery photo (1600px input).
                 val minFaceSize = (call.argument<Double>("minFaceSize") ?: 0.02).toFloat()
-                if (bytes == null || bytes.size > 128 * 1024 * 1024 ||
-                    width <= 0 || height <= 0 || width.toLong() * height > 25000000 ||
+                if (bytes == null || width !in 1..4096 || height !in 1..4096 ||
+                    bytes.size != width * height * 4 ||
                     !minFaceSize.isFinite() || minFaceSize <= 0f || minFaceSize > 1f) {
                     result.error("invalidImage", "Invalid source image", null)
                 } else {
@@ -66,12 +69,8 @@ class MlKitFaceDetectionHandler(messenger: BinaryMessenger) {
             .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE)
             .setMinFaceSize(minFaceSize)
             .build())
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            require(bounds.outWidth == width && bounds.outHeight == height)
-            val options = BitmapFactory.Options().apply { inSampleSize = 1 }
-            while (max(width, height) / options.inSampleSize > 3200) options.inSampleSize *= 2
-            val decoded = requireNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options))
+            val decoded = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            decoded.copyPixelsFromBuffer(ByteBuffer.wrap(bytes))
             bitmap = decoded
             val scale = minOf(1.0, 1600.0 / max(decoded.width, decoded.height))
             if (scale < 1.0) {

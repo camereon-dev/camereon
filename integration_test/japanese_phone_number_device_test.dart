@@ -4,9 +4,10 @@ import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:camereon/core/detection/japanese_address_detector.dart';
+import 'package:camereon/services/text_recognizer.dart';
 import 'package:camereon/core/detection/japanese_phone_number_detector.dart';
 import 'package:camereon/core/detection/region_detector.dart';
-import 'package:camereon/core/photo/method_channel_photo_saver.dart';
+import 'package:camereon/services/photo_saver.dart';
 import 'package:camereon/core/photo/flutter_photo_processor.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
@@ -25,14 +26,16 @@ class _RecordingOcr implements RegionDetector {
   RegionDetection? result;
   @override
   Future<RegionDetection> detect(SourcePhoto photo) async =>
-      result = await JapaneseAddressDetector().detect(photo);
+      result = await JapaneseAddressDetector(
+        recognizer: PlatformTextRecognizer(),
+      ).detect(photo);
 }
 
 class _RecordingSaver implements PhotoSaver {
   RedactedJpeg? saved;
   @override
   Future<SaveResult> save(RedactedJpeg jpeg) async {
-    final result = await MethodChannelPhotoSaver().save(jpeg);
+    final result = await PlatformPhotoSaver().save(jpeg);
     if (result is SaveSucceeded) saved = jpeg;
     return result;
   }
@@ -146,7 +149,9 @@ void main() {
           .asUint8List();
       final processor = FlutterPhotoProcessor();
       final source = await processor.normalize(sourceBytes);
-      final detection = await JapaneseAddressDetector().detect(source);
+      final detection = await JapaneseAddressDetector(
+        recognizer: PlatformTextRecognizer(),
+      ).detect(source);
       final phones = detection.candidates
           .whereType<PhoneNumberCandidate>()
           .toList();
