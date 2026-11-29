@@ -59,14 +59,25 @@ final class PhotoBridge: NSObject, PHPickerViewControllerDelegate {
     // Only a small thumbnail of the newest photo, for the library button.
     FlutterMethodChannel(name: "dev.camereon/photo_library", binaryMessenger: messenger)
       .setMethodCallHandler { [weak self] call, result in
-        guard call.method == "latestThumbnail" else {
-          result(FlutterMethodNotImplemented)
-          return
-        }
         let arguments = call.arguments as? [String: Any]
         let size = min(max(arguments?["size"] as? Int ?? 192, 32), 1024)
-        self?.latestThumbnail(
-          size: size, request: arguments?["request"] as? Bool ?? false, result: result)
+        let id = arguments?["id"] as? String ?? ""
+        switch call.method {
+        case "latestThumbnail":
+          self?.latestThumbnail(
+            size: size, request: arguments?["request"] as? Bool ?? false, result: result)
+        case "recent":
+          self?.recent(
+            offset: max(arguments?["offset"] as? Int ?? 0, 0),
+            limit: min(max(arguments?["limit"] as? Int ?? 120, 1), 500),
+            result: result)
+        case "thumbnail":
+          self?.thumbnail(id: id, size: size, result: result)
+        case "image":
+          self?.image(id: id, result: result)
+        default:
+          result(FlutterMethodNotImplemented)
+        }
       }
     // Also exercised by device tests with oriented/HEIC inputs.
     FlutterMethodChannel(name: "dev.camereon/image_normalizer", binaryMessenger: messenger)
@@ -95,6 +106,77 @@ final class PhotoBridge: NSObject, PHPickerViewControllerDelegate {
     }
   }
 
+  private static func newestFirst() -> PHFetchOptions {
+    let options = PHFetchOptions()
+    options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+    return options
+  }
+
+  private func recent(offset: Int, limit: Int, result: @escaping FlutterResult) {
+    let access = Self.access(PHPhotoLibrary.authorizationStatus(for: .readWrite))
+    guard access != "denied" else {
+      result(["access": access, "ids": [String]()])
+      return
+    }
+    let assets = PHAsset.fetchAssets(with: .image, options: Self.newestFirst())
+    var ids: [String] = []
+    if offset < assets.count {
+      let end = min(offset + limit, assets.count)
+      assets.enumerateObjects(at: IndexSet(offset..<end), options: []) { asset, _, _ in
+        ids.append(asset.localIdentifier)
+      }
+    }
+    result(["access": access, "ids": ids])
+  }
+
+  private func asset(_ id: String) -> PHAsset? {
+    PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject
+  }
+
+  private func thumbnail(id: String, size: Int, result: @escaping FlutterResult) {
+    guard let asset = asset(id) else {
+      result(Self.failure())
+      return
+    }
+    let options = PHImageRequestOptions()
+    options.deliveryMode = .highQualityFormat
+    options.resizeMode = .fast
+    options.isNetworkAccessAllowed = true
+    PHImageManager.default().requestImage(
+      for: asset, targetSize: CGSize(width: size, height: size), contentMode: .aspectFill,
+      options: options
+    ) { image, _ in
+      let data = image?.jpegData(compressionQuality: 0.85)
+      DispatchQueue.main.async {
+        result(data.map { FlutterStandardTypedData(bytes: $0) } ?? Self.failure())
+      }
+    }
+  }
+
+  private func image(id: String, result: @escaping FlutterResult) {
+    guard let asset = asset(id) else {
+      result(Self.failure())
+      return
+    }
+    let options = PHImageRequestOptions()
+    options.version = .current
+    options.deliveryMode = .highQualityFormat
+    options.isNetworkAccessAllowed = true
+    PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) {
+      [weak self] data, _, _, _ in
+      guard let self else { return }
+      self.worker.async {
+        do {
+          guard let data, data.count <= 128 * 1024 * 1024 else { throw PhotoError.invalid }
+          let normalized = try autoreleasepool { try Self.normalize(data) }
+          DispatchQueue.main.async { result(FlutterStandardTypedData(bytes: normalized)) }
+        } catch {
+          DispatchQueue.main.async { result(Self.failure()) }
+        }
+      }
+    }
+  }
+
   private func latestThumbnail(size: Int, request: Bool, result: @escaping FlutterResult) {
     let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     // The system asks only once; later changes happen in Settings.
@@ -111,8 +193,7 @@ final class PhotoBridge: NSObject, PHPickerViewControllerDelegate {
       result(["access": access])
       return
     }
-    let options = PHFetchOptions()
-    options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+    let options = Self.newestFirst()
     options.fetchLimit = 1
     guard let asset = PHAsset.fetchAssets(with: .image, options: options).firstObject else {
       result(["access": access])
