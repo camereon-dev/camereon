@@ -16,7 +16,7 @@ description: camereon（写真の個人情報を隠す Flutter アプリ）の�
 features/  画面と、その状態を持つコントローラー   → core / services / ui を使う
 ui/        画面をまたいで使う部品                   → core / services を使う
 services/  端末の機能（MethodChannel はここだけ）   → core を使う
-core/      データと純粋な判定処理                   → 何にも依存しない
+core/      データと純粋な判定処理                   → 他の層に依存しない
 ```
 
 `test/architecture_test.dart` がこの向きを検査する。テストが落ちたら、テストを緩めるのではなく置き場所を見直す。
@@ -48,9 +48,9 @@ core/      データと純粋な判定処理                   → 何にも依�
 ## 端末とのやり取り（services）
 
 - MethodChannel を作るのは `lib/services/` だけ。チャネル名は `dev.camereon/<機能名>`。
-- 端末の機能は `AppServices` にまとまっている。`main()` が実機用を作り、`CamereonApp` → `CameraScreen` → 各画面へ渡す。テストは必要なものだけ偽物にする。
+- 端末の機能は `AppServices` にまとまっている。`main()` が実機用を作り、`CamereonApp` → `CameraScreen` → 各画面へ渡す。テストは必要なものだけ偽物にする。新しく足すものは必ずここを通す。
+- まだ `AppServices` を通っていないもの（カメラ本体、端末の向き、設定ファイル、アセット読み込み、編集画面の既定値）は `docs/architecture.md` の「既知の改善点」にある。真似して増やさず、触るついでに寄せられるなら寄せる。
 - `core/` がその機能を必要とするとき（OCR・顔検出・保存・共有など）は、インターフェースを `core/` に置き、実装を `services/` に置く。
-- 例外はカメラ本体で、`features/camera/camera_session.dart` が camera プラグインを直接使う。
 - 新しいサービスの追加手順は `references/adding-a-service.md`。
 
 ## 守る不変条件（プライバシー）
@@ -60,7 +60,7 @@ core/      データと純粋な判定処理                   → 何にも依�
 1. `SourcePhoto` は向きを画素に反映済みで、メタデータ（EXIF・GPS・テキスト）を含まない。作るのは `PhotoProcessor.normalize` だけ。
 2. `HideRegion` は `SourcePhoto` の画素座標。検出用に縮小した画像の座標は、必ず元の画素座標に戻してから返す。
 3. 保存・共有されるのは `RedactedJpeg`（隠す範囲を焼き込んだ JPEG）だけ。元写真をギャラリーや共有に渡さない。
-4. 撮影した一時ファイルは編集画面を閉じると消える（`PhotoEditorController.dispose`）。起動時にも残りを消す（`services/capture_files.dart`）。
+4. 撮影した一時ファイルは編集画面を閉じると消える（`PhotoEditorController.dispose`。今は `XFile.path` が空でないものを消すので、実在するユーザーのファイルを `XFile(path)` で渡さない）。起動時にも残りを消す（`services/capture_files.dart`）。
 5. OCR の文字列や画像をログ・ファイルに出さない。`debugPrint` に出すのは例外の種類までにする。
 6. 自動検出が終わるまで写真はぼかして表示し、保存もできない（隠し漏れのまま見せない・保存しない）。
 

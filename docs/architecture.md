@@ -12,14 +12,22 @@ lib/
 
 | 層 | 置くもの | 依存してよい層 |
 |---|---|---|
-| `core/` | `SourcePhoto`・`HideRegion` などのデータ、住所・番号・顔の範囲の判定、検出器や保存のインターフェース | なし（Flutter の基本ライブラリのみ） |
+| `core/` | `SourcePhoto`・`HideRegion` などのデータ、住所・番号・顔の範囲の判定、検出器や保存のインターフェース | 他の層には依存しない（Flutter の基本ライブラリと、`image` などの純粋な Dart パッケージは使う） |
 | `services/` | `PlatformTextRecognizer`（OCR）、`PlatformFaceDetector`、`PlatformPhotoSaver`、`PlatformPhotoSharer`、`PhotoLibrary`、`PhotoPicker`、`SystemSettings`、`AppInfo`、`DeviceRotation` | `core/` |
 | `ui/` | 複数の画面で使う見た目の部品 | `core/`、`services/` |
 | `features/` | カメラ・編集・設定の各画面とコントローラー | すべて |
 
 ## 外部とのやり取り
 
-端末の機能はすべて `AppServices` にまとまっている。`main()` が実機用を作り、`CamereonApp` → `CameraScreen` → 各画面へ渡す。テストは必要なものだけ偽物に差し替える。例外はカメラで、`features/camera/CameraSession` が camera プラグインを直接使う。
+MethodChannel を使う端末の機能は `AppServices` にまとまっている。`main()` が実機用を作り、`CamereonApp` → `CameraScreen` → 各画面へ渡す。テストは必要なものだけ偽物に差し替える。
+
+まだ `AppServices` を通っていないもの（既知の改善点、下記）:
+
+- カメラ本体: `features/camera/camera_session.dart` が camera プラグインを直接使う。
+- 端末の向き: `DeviceRotation` は `CameraScreen` が作る。
+- 設定の保存: `features/settings/settings_store.dart` がファイルを直接読み書きする。
+- アセット: 地名辞書（`core/detection/place_name_dictionary.dart`）とサンプル画像（`CameraScreen`）を `rootBundle` で読む。
+- 編集画面は、引数を省略すると実機用の加工・保存・検出器を自分で作る（テストで部分的に差し替えるため）。
 
 ## 画面の作り
 
@@ -34,3 +42,13 @@ lib/
 2. `FlutterPhotoProcessor.normalize` が向きを画素に反映し、メタデータのない PNG にする（`SourcePhoto`）。メタデータのない PNG（スクリーンショット、iOS が正規化した写真）は作り直さずそのまま使う。
 3. 長辺2560pxの RGBA を1回だけ作り（`analysisPixels`）、OCR と顔検出で共有する。両方の検出が終わったら解放する。
 4. 保存時に別スレッドで加工して JPEG にし、写真ライブラリへ新しい画像として保存する。
+
+## 既知の改善点
+
+2026-11-30 のアーキテクチャレビューで挙がったもの。直したらここから消す。
+
+1. 依存の受け渡しを `AppServices` に一本化する（必須化し、端末の向き・写真の加工・すりガラス・設定の保存も含める。Widget の中の既定値をなくす）。
+2. 入力写真を `PhotoInput`（読む・後始末する）として表し、一時ファイルを消すかどうかを入口ごとに決める。今は `XFile.path` が空でなければ消す、という暗黙の約束に頼っている。
+3. `dart:io`・`path_provider`・`rootBundle`・camera プラグインを `services/` 以外で使わないようにし、`test/architecture_test.dart` で検査する。
+4. `features/` 同士の依存（camera ↔ settings）をなくし、画面の組み立てをカメラ画面から切り離す。
+5. 編集画面は通知シェードを引いただけ（inactive）でも顔検出を止め、戻っても自動で再開しない。止めるのはバックグラウンド（paused・hidden）のときだけにし、再試行は失敗した検出だけにする。
