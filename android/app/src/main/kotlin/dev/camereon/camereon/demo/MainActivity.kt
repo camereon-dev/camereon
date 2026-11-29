@@ -23,6 +23,7 @@ class MainActivity : FlutterActivity() {
     private var japaneseOcr: JapaneseOcrChannel? = null
     private var faces: MlKitFaceDetectionHandler? = null
     private var deviceRotation: DeviceRotationChannel? = null
+    private var photoLibrary: PhotoLibraryChannel? = null
     private val photoPickerRequestCode = 732
     private var pendingPhotoPick: MethodChannel.Result? = null
     private val savePermissionRequestCode = 731
@@ -37,6 +38,7 @@ class MainActivity : FlutterActivity() {
         japaneseOcr = JapaneseOcrChannel(flutterEngine.dartExecutor.binaryMessenger)
         faces = MlKitFaceDetectionHandler(flutterEngine.dartExecutor.binaryMessenger)
         deviceRotation = DeviceRotationChannel(this, flutterEngine).also { it.resume() }
+        photoLibrary = PhotoLibraryChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.camereon/photo_picker")
             .setMethodCallHandler { call, result ->
                 if (call.method != "pick") result.notImplemented()
@@ -162,6 +164,7 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (photoLibrary?.onPermissionResult(requestCode) == true) return
         if (requestCode != savePermissionRequestCode) return
 
         val result = pendingSaveResult ?: return
@@ -233,6 +236,8 @@ class MainActivity : FlutterActivity() {
         faces = null
         deviceRotation?.close()
         deviceRotation = null
+        photoLibrary?.close()
+        photoLibrary = null
         pendingPhotoPick?.success(null)
         pendingPhotoPick = null
         pendingSaveResult?.let { finishSave(it, "failed") }

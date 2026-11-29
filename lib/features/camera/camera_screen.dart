@@ -6,10 +6,11 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/app_version.dart';
 import '../../core/detection/region_detector.dart';
-import '../../core/detection/place_name_dictionary.dart';
 import '../../core/photo/photo_images.dart';
+import '../settings/app_settings.dart';
+import '../settings/settings_screen.dart';
+import '../settings/settings_store.dart';
 import 'captured_photo_screen.dart';
 import 'device_rotation.dart';
 import 'glass_photo_chrome.dart';
@@ -24,10 +25,14 @@ enum _CameraIssue {
 
 const _appSettings = MethodChannel('dev.camereon/app_settings');
 const _photoPicker = MethodChannel('dev.camereon/photo_picker');
+const _photoLibrary = MethodChannel('dev.camereon/photo_library');
 
 /// 起動直後に表示するカメラ画面。開いたらすぐにプレビューを始めて撮影できる。
 class CameraScreen extends StatefulWidget {
-  const CameraScreen({super.key});
+  const CameraScreen({super.key, this.settings});
+
+  /// 起動をまたいで保存される設定。渡さない場合はこの起動の間だけ既定値を使う。
+  final SettingsController? settings;
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -42,9 +47,18 @@ class _CameraScreenState extends State<CameraScreen>
   bool _isCapturing = false;
   bool _editingPhoto = false;
   final _rotation = DeviceRotation();
+  SettingsController? _ownedSettings;
+  late final SettingsController _settings =
+      widget.settings ??
+      (_ownedSettings = SettingsController(MemorySettingsStore()));
+  // カメラを開くときの解像度。設定で変わったらカメラを開き直す。
+  late CameraResolution _resolution = _settings.value.resolution;
 
-  /// The last photo saved from this screen, already redacted.
+  /// The newest photo in the library, decoded at thumbnail size.
   ui.Image? _thumbnail;
+  // Ask for library access once per launch; the platform remembers the answer.
+  bool _askedLibrary = false;
+  int _thumbnailRequest = 0;
 
   // カメラを開く・閉じるたびに進める。古い起動処理の結果を捨てるために使う。
   int _session = 0;
@@ -56,17 +70,34 @@ class _CameraScreenState extends State<CameraScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _settings.addListener(_settingsChanged);
     _openCamera();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _settings.removeListener(_settingsChanged);
+    _ownedSettings?.dispose();
     _session++;
     _disposeController(_controller);
     _rotation.dispose();
     _thumbnail?.dispose();
     super.dispose();
+  }
+
+  void _settingsChanged() {
+    final resolution = _settings.value.resolution;
+    if (resolution != _resolution) {
+      _resolution = resolution;
+      // 閉じている・開けなかったカメラは、次に開くときに新しい解像度を使う。
+      // 権限の確認を出し直さないよう、ここでは開き直さない。
+      if (_issue == null && !_closedInBackground && !_editingPhoto) {
+        _openCamera();
+        return;
+      }
+    }
+    setState(() {});
   }
 
   @override
@@ -112,6 +143,12 @@ class _CameraScreenState extends State<CameraScreen>
     });
     _disposeController(previous);
     _cameraTask = _cameraTask.then((_) => _startCamera(session));
+    // After the camera's own permission prompt, never alongside it.
+    unawaited(
+      _cameraTask.then((_) {
+        if (mounted && session == _session) _refreshLibraryThumbnail();
+      }),
+    );
   }
 
   Future<void> _startCamera(int session) async {
@@ -132,7 +169,7 @@ class _CameraScreenState extends State<CameraScreen>
       );
       controller = CameraController(
         description,
-        ResolutionPreset.veryHigh,
+        _resolution.preset,
         enableAudio: false,
       );
       await controller.initialize();
@@ -196,7 +233,7 @@ class _CameraScreenState extends State<CameraScreen>
         const Duration(seconds: 10),
       );
       if (!mounted) return;
-      await _editPhoto(photo, startWithConfirmation: true);
+      await _editPhoto(photo);
     } catch (e) {
       debugPrint('camera: failed to take picture: $e');
       if (!mounted) return;
@@ -255,7 +292,6 @@ class _CameraScreenState extends State<CameraScreen>
   Future<void> _editPhoto(
     XFile photo, {
     List<RegionCandidate> Function(SourcePhoto)? initialCandidates,
-    bool startWithConfirmation = false,
   }) async {
     var hadCamera = false;
     _editingPhoto = true;
@@ -273,9 +309,10 @@ class _CameraScreenState extends State<CameraScreen>
         MaterialPageRoute(
           builder: (_) => CapturedPhotoScreen(
             photo: photo,
-            startWithConfirmation: startWithConfirmation,
             initialCandidates: initialCandidates,
-            onSaved: _showSavedPhoto,
+            autoHideKinds: _settings.value.autoHideKinds,
+            onSaved: (jpeg) =>
+                _showThumbnail(jpeg.bytes, portrait: jpeg.width <= jpeg.height),
           ),
         ),
       );
@@ -291,60 +328,44 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
-  Future<void> _showMenu() async {
-    final action = await showModalBottomSheet<_MenuAction>(
-      context: context,
-      backgroundColor: const Color(0xFF1B1E21),
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                key: const ValueKey('open-sample'),
-                leading: const Icon(Icons.image_outlined),
-                title: const Text('サンプルで試す'),
-                subtitle: const Text('架空の宛名ラベルで、隠す流れを試せます'),
-                onTap: () => Navigator.pop(context, _MenuAction.sample),
-              ),
-              ListTile(
-                leading: const Icon(Icons.article_outlined),
-                title: const Text('データ出典・ライセンス'),
-                onTap: () => Navigator.pop(context, _MenuAction.licenses),
-              ),
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: AppVersion(),
-              ),
-            ],
-          ),
-        ),
+  Future<void> _openSettings() => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => SettingsScreen(
+        settings: _settings,
+        onOpenSample: () => unawaited(_openSample()),
       ),
-    );
-    if (!mounted) return;
-    switch (action) {
-      case _MenuAction.sample:
-        await _openSample();
-      case _MenuAction.licenses:
-        PlaceNameDictionary.registerLicense();
-        showLicensePage(context: context, applicationName: 'camereon');
-      case null:
-        break;
+    ),
+  );
+
+  /// Puts the newest library photo on the library button, as phone cameras
+  /// do. Asks for library access the first time; without it the button keeps
+  /// its icon, or the last photo saved here.
+  Future<void> _refreshLibraryThumbnail() async {
+    final request = ++_thumbnailRequest;
+    final ask = !_askedLibrary;
+    _askedLibrary = true;
+    try {
+      final reply = await _photoLibrary.invokeMapMethod<String, Object?>(
+        'latestThumbnail',
+        {'size': (3 * _LibraryButton.size).round(), 'request': ask},
+      );
+      final bytes = reply?['bytes'];
+      if (bytes is! Uint8List || request != _thumbnailRequest) return;
+      await _showThumbnail(bytes);
+    } catch (e) {
+      // Platforms without the channel, such as widget tests, keep the icon.
+      debugPrint('camera: could not read the photo library: $e');
     }
   }
 
-  /// Shows the photo just saved on the library button, as phone cameras do.
-  /// Only the redacted image is kept, decoded at thumbnail size.
-  Future<void> _showSavedPhoto(RedactedJpeg jpeg) async {
+  /// Decodes [bytes] at thumbnail size, so only a small image stays in memory.
+  Future<void> _showThumbnail(Uint8List bytes, {bool? portrait}) async {
     const side = 3 * _LibraryButton.size;
     try {
-      final portrait = jpeg.width <= jpeg.height;
       final codec = await ui.instantiateImageCodec(
-        jpeg.bytes,
-        targetWidth: portrait ? side.round() : null,
-        targetHeight: portrait ? null : side.round(),
+        bytes,
+        targetWidth: portrait == true ? side.round() : null,
+        targetHeight: portrait == false ? side.round() : null,
       );
       final frame = await codec.getNextFrame();
       codec.dispose();
@@ -357,7 +378,7 @@ class _CameraScreenState extends State<CameraScreen>
       // RawImage keeps its own handle, so the old one can go now.
       previous?.dispose();
     } catch (e) {
-      debugPrint('camera: could not show the saved photo: $e');
+      debugPrint('camera: could not show the thumbnail: $e');
     }
   }
 
@@ -379,7 +400,19 @@ class _CameraScreenState extends State<CameraScreen>
                 ? _CameraMessage(issue: issue, onRetry: _openCamera)
                 : controller == null
                 ? const SizedBox.expand()
-                : controller.buildPreview(),
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      controller.buildPreview(),
+                      if (_settings.value.showGrid)
+                        const IgnorePointer(
+                          child: CustomPaint(
+                            key: ValueKey('camera-grid'),
+                            painter: _GridPainter(),
+                          ),
+                        ),
+                    ],
+                  ),
             topBar: ValueListenableBuilder<int>(
               valueListenable: _rotation,
               builder: (context, _, _) => Align(
@@ -387,11 +420,11 @@ class _CameraScreenState extends State<CameraScreen>
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: _RoundButton(
-                    label: 'メニュー',
-                    icon: Icons.more_horiz_rounded,
+                    label: '設定',
+                    icon: Icons.settings_outlined,
                     size: 44,
                     turns: _rotation.iconTurns,
-                    onPressed: _isCapturing ? null : _showMenu,
+                    onPressed: _isCapturing ? null : _openSettings,
                   ),
                 ),
               ),
@@ -438,7 +471,26 @@ class _CameraScreenState extends State<CameraScreen>
   }
 }
 
-enum _MenuAction { sample, licenses }
+/// 撮影される範囲を縦横3分割する線。
+class _GridPainter extends CustomPainter {
+  const _GridPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: .45)
+      ..strokeWidth = 1;
+    for (var i = 1; i < 3; i++) {
+      final x = size.width * i / 3;
+      final y = size.height * i / 3;
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GridPainter oldDelegate) => false;
+}
 
 /// Lays the screen out like a phone camera: the preview at full width under
 /// the top bar when it fits, otherwise as high as possible with the bars
@@ -601,7 +653,7 @@ class _RoundButton extends StatelessWidget {
   );
 }
 
-/// Opens the photo library to edit a photo. Shows the last photo saved here,
+/// Opens the photo library to edit a photo. Shows the newest library photo,
 /// and a pencil badge so it reads as "pick a photo and edit it".
 class _LibraryButton extends StatelessWidget {
   const _LibraryButton({
