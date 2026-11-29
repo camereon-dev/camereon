@@ -63,6 +63,7 @@ class CapturedPhotoScreen extends StatefulWidget {
       CandidateKind.face,
     },
     this.onSaved,
+    this.placeholder,
   });
 
   final XFile photo;
@@ -91,6 +92,9 @@ class CapturedPhotoScreen extends StatefulWidget {
 
   /// Called with the redacted photo once it is in the photo library.
   final ValueChanged<RedactedJpeg>? onSaved;
+
+  /// A small image of [photo] to show, blurred, while the photo loads.
+  final Uint8List? placeholder;
   @override
   State<CapturedPhotoScreen> createState() => _CapturedPhotoScreenState();
 }
@@ -973,13 +977,30 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
               ),
             ],
           )
-        : const SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(
-              strokeWidth: 1.5,
-              color: glassMint,
-            ),
+        : Stack(
+            alignment: Alignment.center,
+            children: [
+              if (widget.placeholder case final placeholder?)
+                Positioned.fill(
+                  child: ImageFiltered(
+                    imageFilter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+                    child: Image.memory(
+                      placeholder,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                ),
+              const SizedBox(
+                width: 22,
+                height: 22,
+                child: CircularProgressIndicator(
+                  strokeWidth: 1.5,
+                  color: glassMint,
+                ),
+              ),
+            ],
           ),
   );
 
