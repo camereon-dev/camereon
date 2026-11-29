@@ -62,6 +62,7 @@ class CapturedPhotoScreen extends StatefulWidget {
       CandidateKind.phone,
       CandidateKind.face,
     },
+    this.onSaved,
   });
 
   final XFile photo;
@@ -87,6 +88,9 @@ class CapturedPhotoScreen extends StatefulWidget {
 
   /// Detected kinds that start hidden. Other kinds still get frames to tap.
   final Set<CandidateKind> autoHideKinds;
+
+  /// Called with the redacted photo once it is in the photo library.
+  final ValueChanged<RedactedJpeg>? onSaved;
   @override
   State<CapturedPhotoScreen> createState() => _CapturedPhotoScreenState();
 }
@@ -872,6 +876,7 @@ class _CapturedPhotoScreenState extends State<CapturedPhotoScreen>
     switch (result) {
       case SaveSucceeded():
         unawaited(HapticFeedback.mediumImpact());
+        widget.onSaved?.call(jpeg);
       case SaveFailed(reason: SaveFailureReason.permissionDenied):
         _notify(
           '保存の許可を設定から確認してください',

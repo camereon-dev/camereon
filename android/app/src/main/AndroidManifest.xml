@@ -2,10 +2,14 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- 明示操作で解析モデルを取得するために使用。写真は端末内だけで処理する。 -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- 録音・写真ライブラリの読み取り権限は要求しない。保存は MediaStore を使う。 -->
+    <!-- 録音権限は要求しない。保存は MediaStore を使う。 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- カメラ画面のライブラリボタンに最新の写真の縮小画像を表示するためだけに読み取る。
+         編集する写真は従来どおりシステムの選択画面で1枚ずつ選ぶ。 -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-feature android:name="android.hardware.camera.any" android:required="true" />
     <application
         android:label="${appName}"

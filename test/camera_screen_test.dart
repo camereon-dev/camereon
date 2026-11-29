@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:camereon/app.dart';
@@ -107,6 +108,15 @@ class FakeCameraPlatform extends CameraPlatform {
   }
 }
 
+/// The sample lives in Settings, under app information.
+Future<void> openSample(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('設定'));
+  await tester.pumpAndSettle();
+  final sample = find.byKey(const ValueKey('open-sample'));
+  await tester.scrollUntilVisible(sample, 200);
+  await tester.tap(sample);
+}
+
 void main() {
   late FakeCameraPlatform camera;
   const picker = MethodChannel('dev.camereon/photo_picker');
@@ -134,9 +144,10 @@ void main() {
         });
     await tester.pumpWidget(const CamereonApp());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('写真を選ぶ'));
+    expect(find.text('写真を選ぶ'), findsNothing);
+    await tester.tap(find.byTooltip('写真を選んで編集'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('写真を選ぶ'));
+    await tester.tap(find.byTooltip('写真を選んで編集'));
     await tester.pumpAndSettle();
     expect(calls, 2);
     expect(find.text('撮り直す'), findsNothing);
@@ -450,7 +461,8 @@ void main() {
       );
       await tester.pumpWidget(const CamereonApp());
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('open-sample')));
+      expect(find.text('サンプルで試す'), findsNothing);
+      await openSample(tester);
       await tester.pump();
       // Asset loading and image normalization use real asynchronous IO/isolate work.
       for (var i = 0; i < 100; i++) {
@@ -489,13 +501,8 @@ void main() {
       expect(find.text('編集を破棄しますか？'), findsOneWidget);
       await tester.tap(find.text('破棄する'));
       await tester.pumpAndSettle();
-      expect(find.text('サンプルで試す'), findsOneWidget);
-      expect(
-        tester
-            .widget<TextButton>(find.byKey(const ValueKey('open-sample')))
-            .onPressed,
-        isNotNull,
-      );
+      expect(find.byType(CapturedPhotoScreen), findsNothing);
+      expect(find.byTooltip('写真を選んで編集'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
@@ -517,6 +524,159 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('許可する'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byTooltip('設定'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('サンプルで試す'), 200);
+    expect(tester.takeException(), isNull);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('縦長の画面ではプレビューを横幅いっぱいに切り取らず表示する', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    useCamera(FakeCameraPlatform());
+
+    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpAndSettle();
+
+    final preview = tester.getRect(find.byKey(const ValueKey('preview-0')));
+    // 1600x1200 sensor, upright: 3:4 at the full width, below the top bar.
+    expect(preview.width, 390);
+    expect(preview.height, closeTo(520, .01));
+    expect(preview.top, greaterThanOrEqualTo(64));
+    final shutter = tester.getRect(find.bySemanticsLabel('撮影する'));
+    expect(shutter.top, greaterThanOrEqualTo(preview.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('保存した写真を左下のボタンに表示し、そこから写真を選べる', (tester) async {
+    await tester.runAsync(() => PlaceNameDictionary.load());
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const ocr = MethodChannel('dev.camereon/japanese_ocr');
+    const saver = MethodChannel('dev.camereon/photo_saver');
+    messenger.setMockMethodCallHandler(ocr, (_) async => {'lines': []});
+    var saved = 0;
+    messenger.setMockMethodCallHandler(saver, (call) async {
+      saved++;
+      return 'saved';
+    });
+    var picks = 0;
+    messenger.setMockMethodCallHandler(picker, (call) async {
+      picks++;
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(ocr, null);
+      messenger.setMockMethodCallHandler(saver, null);
+    });
+    useCamera(FakeCameraPlatform(cameras: const []));
+
+    Future<void> pumpUntil(Finder finder) async {
+      for (var i = 0; i < 200 && finder.evaluate().isEmpty; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(finder, findsWidgets);
+    }
+
+    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-thumbnail')), findsNothing);
+
+    await openSample(tester);
+    final save = find.byTooltip('写真に保存');
+    await pumpUntil(save);
+    // Wait for detection to finish so the save goes through.
+    for (var i = 0; i < 200; i++) {
+      final scan = find.byType(PhotoScanEffect);
+      if (scan.evaluate().isNotEmpty &&
+          !tester.widget<PhotoScanEffect>(scan).active) {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    // Face detection has no platform here, so confirm the partial result.
+    if (find.text('このまま保存').evaluate().isNotEmpty) {
+      await tester.tap(find.text('このまま保存'));
+    }
+    await pumpUntil(find.byTooltip('もう一枚'));
+    expect(saved, 1);
+
+    await tester.tap(find.byTooltip('もう一枚'));
+    // The photo just saved shows even without library access.
+    await pumpUntil(find.byKey(const ValueKey('library-thumbnail')));
+    await tester.pumpAndSettle();
+    expect(find.byType(CapturedPhotoScreen), findsNothing);
+    expect(find.byKey(const ValueKey('library-thumbnail')), findsOneWidget);
+
+    await tester.tap(find.byTooltip('写真を選んで編集'));
+    await tester.pumpAndSettle();
+    expect(picks, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ライブラリの最新の写真を左下のボタンに表示する', (tester) async {
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const library = MethodChannel('dev.camereon/photo_library');
+    final requests = <bool>[];
+    final png = await tester.runAsync(() async {
+      final recorder = PictureRecorder();
+      Canvas(recorder).drawColor(Colors.orange, BlendMode.src);
+      final image = await recorder.endRecording().toImage(8, 8);
+      final data = await image.toByteData(format: ImageByteFormat.png);
+      image.dispose();
+      return data!.buffer.asUint8List();
+    });
+    messenger.setMockMethodCallHandler(library, (call) async {
+      expect(call.method, 'latestThumbnail');
+      requests.add((call.arguments as Map)['request'] as bool);
+      return {'access': 'granted', 'bytes': png};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(library, null));
+    useCamera(FakeCameraPlatform());
+
+    await tester.pumpWidget(const CamereonApp());
+    for (var i = 0; i < 50; i++) {
+      if (find
+          .byKey(const ValueKey('library-thumbnail'))
+          .evaluate()
+          .isNotEmpty) {
+        break;
+      }
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('library-thumbnail')), findsOneWidget);
+    // Asks once after the camera opened, then only refreshes on return.
+    expect(requests, [true]);
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    for (var i = 0; i < 50 && requests.length < 2; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 20)),
+      );
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(requests, [true, false]);
     expect(tester.takeException(), isNull);
   });
 }

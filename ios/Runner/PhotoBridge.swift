@@ -56,6 +56,18 @@ final class PhotoBridge: NSObject, PHPickerViewControllerDelegate {
           result(FlutterMethodNotImplemented)
         }
       }
+    // Only a small thumbnail of the newest photo, for the library button.
+    FlutterMethodChannel(name: "dev.camereon/photo_library", binaryMessenger: messenger)
+      .setMethodCallHandler { [weak self] call, result in
+        guard call.method == "latestThumbnail" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        let arguments = call.arguments as? [String: Any]
+        let size = min(max(arguments?["size"] as? Int ?? 192, 32), 1024)
+        self?.latestThumbnail(
+          size: size, request: arguments?["request"] as? Bool ?? false, result: result)
+      }
     // Also exercised by device tests with oriented/HEIC inputs.
     FlutterMethodChannel(name: "dev.camereon/image_normalizer", binaryMessenger: messenger)
       .setMethodCallHandler { [weak self] call, result in
@@ -73,6 +85,55 @@ final class PhotoBridge: NSObject, PHPickerViewControllerDelegate {
           }
         }
       }
+  }
+
+  private static func access(_ status: PHAuthorizationStatus) -> String {
+    switch status {
+    case .authorized: return "granted"
+    case .limited: return "limited"
+    default: return "denied"
+    }
+  }
+
+  private func latestThumbnail(size: Int, request: Bool, result: @escaping FlutterResult) {
+    let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    // The system asks only once; later changes happen in Settings.
+    if status == .notDetermined && request {
+      PHPhotoLibrary.requestAuthorization(for: .readWrite) { [weak self] _ in
+        DispatchQueue.main.async {
+          self?.latestThumbnail(size: size, request: false, result: result)
+        }
+      }
+      return
+    }
+    let access = Self.access(status)
+    guard access != "denied" else {
+      result(["access": access])
+      return
+    }
+    let options = PHFetchOptions()
+    options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: false)]
+    options.fetchLimit = 1
+    guard let asset = PHAsset.fetchAssets(with: .image, options: options).firstObject else {
+      result(["access": access])
+      return
+    }
+    let request = PHImageRequestOptions()
+    request.deliveryMode = .highQualityFormat
+    request.resizeMode = .fast
+    request.isNetworkAccessAllowed = false
+    PHImageManager.default().requestImage(
+      for: asset,
+      targetSize: CGSize(width: size, height: size),
+      contentMode: .aspectFill,
+      options: request
+    ) { image, _ in
+      var reply: [String: Any] = ["access": access]
+      if let data = image?.jpegData(compressionQuality: 0.85) {
+        reply["bytes"] = FlutterStandardTypedData(bytes: data)
+      }
+      DispatchQueue.main.async { result(reply) }
+    }
   }
 
   private static func failure() -> FlutterError {

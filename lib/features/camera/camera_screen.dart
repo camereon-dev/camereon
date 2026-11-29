@@ -1,10 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/app_version.dart';
 import '../../core/detection/region_detector.dart';
 import '../../core/photo/photo_images.dart';
 import '../settings/app_settings.dart';
@@ -24,6 +25,7 @@ enum _CameraIssue {
 
 const _appSettings = MethodChannel('dev.camereon/app_settings');
 const _photoPicker = MethodChannel('dev.camereon/photo_picker');
+const _photoLibrary = MethodChannel('dev.camereon/photo_library');
 
 /// 起動直後に表示するカメラ画面。開いたらすぐにプレビューを始めて撮影できる。
 class CameraScreen extends StatefulWidget {
@@ -52,6 +54,12 @@ class _CameraScreenState extends State<CameraScreen>
   // カメラを開くときの解像度。設定で変わったらカメラを開き直す。
   late CameraResolution _resolution = _settings.value.resolution;
 
+  /// The newest photo in the library, decoded at thumbnail size.
+  ui.Image? _thumbnail;
+  // Ask for library access once per launch; the platform remembers the answer.
+  bool _askedLibrary = false;
+  int _thumbnailRequest = 0;
+
   // カメラを開く・閉じるたびに進める。古い起動処理の結果を捨てるために使う。
   int _session = 0;
   // カメラの起動と解放は重ねると失敗するため、順番に実行する
@@ -74,6 +82,7 @@ class _CameraScreenState extends State<CameraScreen>
     _session++;
     _disposeController(_controller);
     _rotation.dispose();
+    _thumbnail?.dispose();
     super.dispose();
   }
 
@@ -134,6 +143,12 @@ class _CameraScreenState extends State<CameraScreen>
     });
     _disposeController(previous);
     _cameraTask = _cameraTask.then((_) => _startCamera(session));
+    // After the camera's own permission prompt, never alongside it.
+    unawaited(
+      _cameraTask.then((_) {
+        if (mounted && session == _session) _refreshLibraryThumbnail();
+      }),
+    );
   }
 
   Future<void> _startCamera(int session) async {
@@ -297,6 +312,8 @@ class _CameraScreenState extends State<CameraScreen>
             initialCandidates: initialCandidates,
             addressMode: _settings.value.addressMode,
             autoHideKinds: _settings.value.autoHideKinds,
+            onSaved: (jpeg) =>
+                _showThumbnail(jpeg.bytes, portrait: jpeg.width <= jpeg.height),
           ),
         ),
       );
@@ -313,20 +330,58 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> _openSettings() => Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => SettingsScreen(settings: _settings)),
+    MaterialPageRoute(
+      builder: (_) => SettingsScreen(
+        settings: _settings,
+        onOpenSample: () => unawaited(_openSample()),
+      ),
+    ),
   );
 
-  Widget _controlBar(CameraController? controller) =>
-      ValueListenableBuilder<int>(
-        valueListenable: _rotation,
-        builder: (context, _, _) => _ControlBar(
-          iconTurns: _rotation.iconTurns,
-          canShoot: controller != null && !_isCapturing,
-          canSwitch: _issue == null && _canSwitchCamera && !_isCapturing,
-          onShoot: _takePicture,
-          onSwitch: _switchCamera,
-        ),
+  /// Puts the newest library photo on the library button, as phone cameras
+  /// do. Asks for library access the first time; without it the button keeps
+  /// its icon, or the last photo saved here.
+  Future<void> _refreshLibraryThumbnail() async {
+    final request = ++_thumbnailRequest;
+    final ask = !_askedLibrary;
+    _askedLibrary = true;
+    try {
+      final reply = await _photoLibrary.invokeMapMethod<String, Object?>(
+        'latestThumbnail',
+        {'size': (3 * _LibraryButton.size).round(), 'request': ask},
       );
+      final bytes = reply?['bytes'];
+      if (bytes is! Uint8List || request != _thumbnailRequest) return;
+      await _showThumbnail(bytes);
+    } catch (e) {
+      // Platforms without the channel, such as widget tests, keep the icon.
+      debugPrint('camera: could not read the photo library: $e');
+    }
+  }
+
+  /// Decodes [bytes] at thumbnail size, so only a small image stays in memory.
+  Future<void> _showThumbnail(Uint8List bytes, {bool? portrait}) async {
+    const side = 3 * _LibraryButton.size;
+    try {
+      final codec = await ui.instantiateImageCodec(
+        bytes,
+        targetWidth: portrait == true ? side.round() : null,
+        targetHeight: portrait == false ? side.round() : null,
+      );
+      final frame = await codec.getNextFrame();
+      codec.dispose();
+      if (!mounted) {
+        frame.image.dispose();
+        return;
+      }
+      final previous = _thumbnail;
+      setState(() => _thumbnail = frame.image);
+      // RawImage keeps its own handle, so the old one can go now.
+      previous?.dispose();
+    } catch (e) {
+      debugPrint('camera: could not show the thumbnail: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -338,99 +393,78 @@ class _CameraScreenState extends State<CameraScreen>
       child: Scaffold(
         backgroundColor: Colors.black,
         body: SafeArea(
-          child: Column(
-            children: [
-              Expanded(
-                child: Stack(
-                  children: [
-                    Positioned.fill(
-                      child: issue != null
-                          ? _CameraMessage(issue: issue, onRetry: _openCamera)
-                          : controller == null
-                          ? const SizedBox.expand()
-                          : _Preview(
-                              controller: controller,
-                              showGrid: _settings.value.showGrid,
-                            ),
-                    ),
-                    Positioned(
-                      top: 12,
-                      right: 12,
-                      child: PhotoGlass(
-                        radius: 24,
-                        child: GlassIconButton(
-                          label: '設定',
-                          icon: Icons.settings_outlined,
-                          onPressed: _isCapturing ? null : _openSettings,
+          child: _CameraLayout(
+            previewAspectRatio: issue == null && controller != null
+                ? 1 / controller.value.aspectRatio
+                : null,
+            preview: issue != null
+                ? _CameraMessage(issue: issue, onRetry: _openCamera)
+                : controller == null
+                ? const SizedBox.expand()
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      controller.buildPreview(),
+                      if (_settings.value.showGrid)
+                        const IgnorePointer(
+                          child: CustomPaint(
+                            key: ValueKey('camera-grid'),
+                            painter: _GridPainter(),
+                          ),
                         ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const AppVersion(),
-              _controlBar(controller),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextButton.icon(
-                        key: const ValueKey('pick-photo'),
-                        onPressed: _isCapturing ? null : _openPhoto,
-                        icon: const Icon(Icons.photo_library_outlined),
-                        label: const Text('写真を選ぶ', textAlign: TextAlign.center),
-                      ),
-                    ),
-                    Expanded(
-                      child: TextButton.icon(
-                        key: const ValueKey('open-sample'),
-                        onPressed: _isCapturing ? null : _openSample,
-                        icon: const Icon(Icons.image_outlined),
-                        label: const Text(
-                          'サンプルで試す',
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _Preview extends StatelessWidget {
-  const _Preview({required this.controller, required this.showGrid});
-
-  final CameraController controller;
-  final bool showGrid;
-
-  @override
-  Widget build(BuildContext context) {
-    // 撮影される範囲をそのまま見せるため、プレビューは切り取らずに収める
-    return Align(
-      alignment: Alignment.topCenter,
-      child: AspectRatio(
-        aspectRatio: 1 / controller.value.aspectRatio,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              controller.buildPreview(),
-              if (showGrid)
-                const IgnorePointer(
-                  child: CustomPaint(
-                    key: ValueKey('camera-grid'),
-                    painter: _GridPainter(),
+                    ],
+                  ),
+            topBar: ValueListenableBuilder<int>(
+              valueListenable: _rotation,
+              builder: (context, _, _) => Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _RoundButton(
+                    label: '設定',
+                    icon: Icons.settings_outlined,
+                    size: 44,
+                    turns: _rotation.iconTurns,
+                    onPressed: _isCapturing ? null : _openSettings,
                   ),
                 ),
-            ],
+              ),
+            ),
+            controls: ValueListenableBuilder<int>(
+              valueListenable: _rotation,
+              builder: (context, _, _) => Row(
+                children: [
+                  Expanded(
+                    child: Center(
+                      child: _LibraryButton(
+                        thumbnail: _thumbnail,
+                        turns: _rotation.iconTurns,
+                        onPressed: _isCapturing ? null : _openPhoto,
+                      ),
+                    ),
+                  ),
+                  _ShutterButton(
+                    onPressed: controller != null && !_isCapturing
+                        ? _takePicture
+                        : null,
+                  ),
+                  Expanded(
+                    child: Center(
+                      child: _RoundButton(
+                        label: 'カメラを切り替える',
+                        icon: Icons.cameraswitch_rounded,
+                        iconKey: const ValueKey('camera-switch-icon'),
+                        turns: _rotation.iconTurns,
+                        onPressed:
+                            issue == null && _canSwitchCamera && !_isCapturing
+                            ? _switchCamera
+                            : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -459,47 +493,253 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(_GridPainter oldDelegate) => false;
 }
 
-class _ControlBar extends StatelessWidget {
-  const _ControlBar({
-    required this.iconTurns,
-    required this.canShoot,
-    required this.canSwitch,
-    required this.onShoot,
-    required this.onSwitch,
+/// Lays the screen out like a phone camera: the preview at full width under
+/// the top bar when it fits, otherwise as high as possible with the bars
+/// drawn translucently over its edges. The preview is never cropped, so the
+/// whole area that will be captured stays visible.
+class _CameraLayout extends StatelessWidget {
+  const _CameraLayout({
+    required this.previewAspectRatio,
+    required this.preview,
+    required this.topBar,
+    required this.controls,
   });
 
-  final double iconTurns;
-  final bool canShoot;
-  final bool canSwitch;
-  final VoidCallback onShoot;
-  final VoidCallback onSwitch;
+  static const topBarHeight = 64.0;
+  static const controlsHeight = 148.0;
+
+  /// Width / height of the upright preview, or null when there is none.
+  final double? previewAspectRatio;
+  final Widget preview;
+  final Widget topBar;
+  final Widget controls;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final size = constraints.biggest;
+      final free = math.max(0.0, size.height - topBarHeight - controlsHeight);
+      final ratio = previewAspectRatio;
+      final Rect area;
+      if (ratio == null) {
+        area = Rect.fromLTWH(0, topBarHeight, size.width, free);
+      } else {
+        final width = math.min(size.width, size.height * ratio);
+        final height = width / ratio;
+        final top = height <= free
+            ? topBarHeight + (free - height) / 2
+            : math.max(0.0, size.height - controlsHeight - height);
+        area = Rect.fromLTWH((size.width - width) / 2, top, width, height);
+      }
+      const scrim = Color(0x66000000);
+      return Stack(
+        children: [
+          Positioned.fromRect(rect: area, child: preview),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: topBarHeight,
+            child: ColoredBox(color: scrim, child: topBar),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: controlsHeight,
+            child: ColoredBox(color: scrim, child: controls),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+/// Tap target that shrinks slightly while pressed and dims when disabled.
+class _Pressable extends StatefulWidget {
+  const _Pressable({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    required this.child,
+    this.tooltip = true,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final Widget child;
+  final bool tooltip;
+
+  @override
+  State<_Pressable> createState() => _PressableState();
+}
+
+class _PressableState extends State<_Pressable> {
+  bool _down = false;
+
+  void _press(bool down) {
+    if (_down != down) setState(() => _down = down);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(32, 20, 32, 28),
-      child: Row(
-        children: [
-          const Expanded(child: SizedBox()),
-          _ShutterButton(onPressed: canShoot ? onShoot : null),
-          Expanded(
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: IconButton.filledTonal(
-                onPressed: canSwitch ? onSwitch : null,
-                iconSize: 28,
-                padding: const EdgeInsets.all(12),
-                tooltip: 'カメラを切り替える',
-                icon: AnimatedRotation(
-                  key: const ValueKey('camera-switch-icon'),
-                  turns: iconTurns,
-                  duration: const Duration(milliseconds: 200),
-                  child: const Icon(Icons.cameraswitch_rounded),
+    final enabled = widget.onPressed != null;
+    final button = Semantics(
+      button: true,
+      enabled: enabled,
+      label: widget.label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onPressed,
+        onTapDown: enabled ? (_) => _press(true) : null,
+        onTapUp: enabled ? (_) => _press(false) : null,
+        onTapCancel: enabled ? () => _press(false) : null,
+        child: AnimatedScale(
+          scale: _down ? .9 : 1,
+          duration: const Duration(milliseconds: 100),
+          child: AnimatedOpacity(
+            opacity: enabled ? 1 : .4,
+            duration: const Duration(milliseconds: 150),
+            child: widget.child,
+          ),
+        ),
+      ),
+    );
+    return widget.tooltip
+        ? Tooltip(
+            message: widget.label,
+            excludeFromSemantics: true,
+            child: button,
+          )
+        : button;
+  }
+}
+
+/// Circular button on a faint fill: grey on black, frosted over the preview.
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({
+    required this.label,
+    required this.icon,
+    required this.turns,
+    required this.onPressed,
+    this.size = 56,
+    this.iconKey,
+  });
+
+  final String label;
+  final IconData icon;
+  final double turns;
+  final VoidCallback? onPressed;
+  final double size;
+  final Key? iconKey;
+
+  @override
+  Widget build(BuildContext context) => _Pressable(
+    label: label,
+    onPressed: onPressed,
+    child: Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: Colors.white.withValues(alpha: .16),
+      ),
+      child: AnimatedRotation(
+        key: iconKey,
+        turns: turns,
+        duration: const Duration(milliseconds: 200),
+        child: Icon(icon, color: Colors.white, size: size * .5),
+      ),
+    ),
+  );
+}
+
+/// Opens the photo library to edit a photo. Shows the newest library photo,
+/// and a pencil badge so it reads as "pick a photo and edit it".
+class _LibraryButton extends StatelessWidget {
+  const _LibraryButton({
+    required this.thumbnail,
+    required this.turns,
+    required this.onPressed,
+  });
+
+  static const size = 56.0;
+
+  final ui.Image? thumbnail;
+  final double turns;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = thumbnail;
+    return _Pressable(
+      key: const ValueKey('pick-photo'),
+      label: '写真を選んで編集',
+      onPressed: onPressed,
+      child: SizedBox.square(
+        dimension: size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Positioned.fill(
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+                child: ClipOval(
+                  child: ColoredBox(
+                    color: Colors.white.withValues(alpha: .16),
+                    child: AnimatedRotation(
+                      turns: turns,
+                      duration: const Duration(milliseconds: 200),
+                      child: image == null
+                          ? const Icon(
+                              Icons.photo_library_outlined,
+                              color: Colors.white,
+                              size: 26,
+                            )
+                          : TweenAnimationBuilder<double>(
+                              key: ObjectKey(image),
+                              tween: Tween(begin: .6, end: 1),
+                              duration: const Duration(milliseconds: 280),
+                              curve: Curves.easeOutBack,
+                              builder: (context, scale, child) =>
+                                  Transform.scale(scale: scale, child: child),
+                              child: SizedBox.expand(
+                                child: RawImage(
+                                  key: const ValueKey('library-thumbnail'),
+                                  image: image,
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+            Positioned(
+              right: -3,
+              bottom: -3,
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(
+                  color: glassMint,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.black, width: 2),
+                ),
+                child: const Icon(
+                  Icons.edit_rounded,
+                  size: 12,
+                  color: Color(0xFF142A25),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -511,36 +751,23 @@ class _ShutterButton extends StatelessWidget {
   final VoidCallback? onPressed;
 
   @override
-  Widget build(BuildContext context) {
-    final enabled = onPressed != null;
-    return Semantics(
-      button: true,
-      enabled: enabled,
-      label: '撮影する',
-      child: GestureDetector(
-        onTap: onPressed,
-        child: AnimatedOpacity(
-          opacity: enabled ? 1 : 0.4,
-          duration: const Duration(milliseconds: 150),
-          child: Container(
-            width: 78,
-            height: 78,
-            padding: const EdgeInsets.all(5),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 4),
-            ),
-            child: const DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => _Pressable(
+    label: '撮影する',
+    tooltip: false,
+    onPressed: onPressed,
+    child: Container(
+      width: 80,
+      height: 80,
+      padding: const EdgeInsets.all(6),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 4),
       ),
-    );
-  }
+      child: const DecoratedBox(
+        decoration: BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+      ),
+    ),
+  );
 }
 
 class _CameraMessage extends StatelessWidget {

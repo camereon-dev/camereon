@@ -47,6 +47,9 @@ void main() {
     await tester.pumpWidget(const CamereonApp());
     await tester.pumpAndSettle();
     expect(find.text('カメラが見つかりません'), findsOneWidget);
+    await tester.tap(find.byTooltip('設定'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('サンプルで試す'), 200);
     await tester.tap(find.text('サンプルで試す'));
     await tester.pumpAndSettle();
     final candidates = tester
@@ -74,7 +77,8 @@ void main() {
     expect(find.byTooltip('共有'), findsOneWidget);
     await tester.tap(find.byTooltip('もう一枚'));
     await tester.pumpAndSettle();
-    expect(find.text('サンプルで試す'), findsOneWidget);
+    // The photo just saved now sits on the library button.
+    expect(find.byKey(const ValueKey('library-thumbnail')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -68,6 +68,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>写真に写り込んだ情報を隠すため、写真を撮影します。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>撮影画面のボタンに、写真ライブラリの最新の写真を小さく表示します。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>隠す処理をした写真を、新しい画像として写真ライブラリに保存します。</string>
 </dict>

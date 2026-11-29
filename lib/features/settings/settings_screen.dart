@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/app_version.dart';
 import '../../core/detection/address_detection_mode.dart';
 import '../../core/detection/place_name_dictionary.dart';
 import '../camera/glass_photo_chrome.dart';
@@ -8,9 +9,12 @@ import 'settings_store.dart';
 
 /// Changes apply as soon as they are made; there is nothing to confirm.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.settings});
+  const SettingsScreen({super.key, required this.settings, this.onOpenSample});
 
   final SettingsController settings;
+
+  /// Opens the bundled sample photo in the editor, after leaving settings.
+  final VoidCallback? onOpenSample;
 
   static Widget _resolutionTile(CameraResolution resolution) {
     final (title, note) = switch (resolution) {
@@ -104,6 +108,17 @@ class SettingsScreen extends StatelessWidget {
                         _update((s) => s.copyWith(showGrid: show)),
                   ),
                   const _Heading('アプリ情報'),
+                  if (onOpenSample case final open?)
+                    ListTile(
+                      key: const ValueKey('open-sample'),
+                      title: const Text('サンプルで試す'),
+                      subtitle: const Text('架空の宛名ラベルで、隠す流れを試せます'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        open();
+                      },
+                    ),
                   ListTile(
                     title: const Text('データ出典・ライセンス'),
                     trailing: const Icon(Icons.chevron_right),
@@ -114,6 +129,10 @@ class SettingsScreen extends StatelessWidget {
                         applicationName: 'camereon',
                       );
                     },
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: AppVersion(),
                   ),
                 ],
               ),
