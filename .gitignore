@@ -58,3 +58,7 @@ dist/
 *.keystore
 android/key.properties
 .private/
+
+# Claude Code のローカル専用ファイル（共有する skill は .agents/skills/、.claude/skills はそこへのリンク）
+.claude/worktrees/
+.claude/settings.local.json
