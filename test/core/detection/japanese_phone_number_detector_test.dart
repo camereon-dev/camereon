@@ -20,6 +20,14 @@ void main() {
       ('CARDNO', '4000000000000002'),
       ('クレジットカード番号: ', '4000 0000 0000 00 02'),
       ('カード番号: ', '3782-822463-10005'),
+      ('口座番号:普通 ', '1234567'),
+      ('口座番号 普通預金 ', '1234567'),
+      ('口座番号（普通）', '1234567'),
+      ('○○銀行 ○○支店 普通 ', '1234567'),
+      ('普通預金口座 ', '1234567'),
+      ('（普）', '1234567'),
+      ('当座 ', '0123456'),
+      ('記号 ', '12345'),
     ]) {
       test('automatically masks only the value in $label$number', () {
         final found = japanesePhoneNumberCandidates(
@@ -41,18 +49,48 @@ void main() {
     }
 
     test('a separate label supports a nearby account value', () {
-      for (final value in [line('0012345', x: 56), line('0012345', y: 40)]) {
-        final found = japanesePhoneNumberCandidates(
-          [value, line('口座番号')],
-          1000,
-          300,
-        );
-        expect(found.single.automaticallySelected, isTrue);
-        expect(
-          found.single.region.toRect(),
-          value.first.bounds.expandToInclude(value.last.bounds).inflate(3),
-        );
+      for (final label in ['口座番号', '口座番号（普通）', '普通']) {
+        for (final value in [
+          line('0012345', x: 16 + label.length * 10),
+          line('0012345', y: 40),
+        ]) {
+          final found = japanesePhoneNumberCandidates(
+            [value, line(label)],
+            1000,
+            300,
+          );
+          expect(found.single.automaticallySelected, isTrue, reason: label);
+          expect(
+            found.single.region.toRect(),
+            value.first.bounds.expandToInclude(value.last.bounds).inflate(3),
+          );
+        }
       }
+    });
+
+    test('Japan Post Bank masks both the 記号 and the 番号', () {
+      for (final lines in [
+        [line('記号 12345 番号 12345678')],
+        [line('記号:12345'), line('番号:12345678', y: 40)],
+        [
+          line('記号'),
+          line('12345', x: 36),
+          line('番号', x: 96),
+          line('12345678', x: 122),
+        ],
+      ]) {
+        final found = japanesePhoneNumberCandidates(lines, 1000, 300);
+        expect(found, hasLength(2));
+        expect(found.every((c) => c.automaticallySelected), isTrue);
+      }
+
+      // 番号 far from any 記号 is not a Japan Post Bank number.
+      final far = japanesePhoneNumberCandidates(
+        [line('記号:12345'), line('番号:12345678', y: 120)],
+        1000,
+        300,
+      );
+      expect(far.single.region.top, lessThan(40));
     });
 
     test('a card check digit allows short chunks without a label', () {
@@ -76,6 +114,12 @@ void main() {
         [line('口座番号:2026-11-17')],
         [line('口座番号:1234567円')],
         [line('口座番号:1234567@example.com')],
+        [line('番号:1234567')],
+        [line('注文番号:12345678')],
+        [line('担当 1234567')],
+        [line('普通車 12345')],
+        [line('普通預金 1234567円')],
+        [line('普通 2026-11-17')],
         [line('口座番号'), line('0012345', x: 240)],
         [line('口座番号'), line('0012345', y: 100)],
         [

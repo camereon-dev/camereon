@@ -3,11 +3,21 @@ import 'dart:ui';
 
 import 'number_line.dart';
 
-// The shared normalization maps the long vowel mark in カード to a hyphen.
+// The shared normalization maps the long vowel mark in カード to a hyphen, and
+// full-width brackets and colons to ASCII.
+const _cardLabel =
+    r'(?:クレジット *)?カ-ド *(?:会員 *)?(?:番号|No\.?)|'
+    r'(?:CREDIT +)?CARD *(?:NUMBER|NO\.?|#)';
+const _accountLabel = r'口座 *(?:番号|No\.?)|ACCOUNT *(?:NUMBER|NO\.?|#)';
+// A deposit type may follow the label or replace it, as in transfer details
+// such as "○○支店 普通 1234567". A single 普 or 当 needs brackets so that
+// 担当 1234567 is not read as an account.
+const _depositType = r'(?:普通|当座|貯蓄)(?:預金)?(?:口座)?|\((?:普通?|当座?|貯蓄)(?:預金)?\)';
 final _label = RegExp(
-  r'(?<![A-Za-z0-9@])(?:(?<card>(?:クレジット *)?カ-ド *(?:会員 *)?(?:番号|No\.?)|'
-  r'(?:CREDIT +)?CARD *(?:NUMBER|NO\.?|#))|'
-  r'口座 *(?:番号|No\.?)|ACCOUNT *(?:NUMBER|NO\.?|#))[ :\t]*',
+  '(?<![A-Za-z0-9@])(?:(?<card>$_cardLabel)|'
+  '(?:$_accountLabel)(?:[ :\\t]*(?:$_depositType))?|$_depositType|'
+  // Japan Post Bank accounts are written as 記号 12345 番号 12345678.
+  '(?<mark>記号)|(?<number>番号))[ :\\t]*',
   caseSensitive: false,
 );
 final _digits = RegExp(r'[0-9Oo]+(?:[ -]+[0-9Oo]+(?![A-Za-z0-9@]))*');
@@ -59,29 +69,53 @@ bool _fits(RegExpMatch label, Match value) {
       !_amountSuffix.hasMatch(suffix);
 }
 
+/// A 記号 line is left of the 番号 label on the same row, or just above it.
+bool _follows(Rect mark, Rect label) {
+  final reach = math.max(24, mark.height * 2);
+  if (sameRow(mark, label)) {
+    final gap = label.left - mark.right;
+    return gap >= -2 && gap <= reach * 4;
+  }
+  final gap = label.top - mark.bottom;
+  return gap >= -2 && gap <= reach && (label.left - mark.left).abs() <= reach;
+}
+
 typedef _Label = ({RegExpMatch match, Rect bounds});
 
-/// Card and bank-account numbers that follow a label such as カード番号 or
-/// 口座番号.
+/// Card and bank-account numbers that follow a label such as カード番号,
+/// 口座番号, 普通 or 記号・番号.
 ///
 /// OCR may return a label and its value as separate observations, so labels
-/// standing alone are collected from every line first.
+/// standing alone, and lines that mention 記号, are collected from every line
+/// first.
 class FinancialNumbers {
-  FinancialNumbers(List<NumberLine> lines)
-    : _standalone = [
-        for (final line in lines)
-          for (final match in _label.allMatches(line.text))
-            if (line.text.substring(0, match.start).trim().isEmpty &&
-                line.text.substring(match.end).trim().isEmpty)
-              (match: match, bounds: line.bounds),
-      ];
+  FinancialNumbers(List<NumberLine> lines) {
+    for (final line in lines) {
+      for (final match in _label.allMatches(line.text)) {
+        if (match.namedGroup('mark') != null) _marks.add(line.bounds);
+        if (line.text.substring(0, match.start).trim().isEmpty &&
+            line.text.substring(match.end).trim().isEmpty) {
+          _standalone.add((match: match, bounds: line.bounds));
+        }
+      }
+    }
+  }
 
-  final List<_Label> _standalone;
+  final List<_Label> _standalone = [];
+  final List<Rect> _marks = [];
+
+  /// 番号 alone also labels order and phone numbers (注文番号, 電話番号), so
+  /// it counts only after 記号 in the same line or a line nearby.
+  bool _allowed(RegExpMatch label, String text, Rect bounds) =>
+      label.namedGroup('number') == null ||
+      text.substring(0, label.start).contains('記号') ||
+      _marks.any((mark) => _follows(mark, bounds));
 
   /// The labelled values in [line], as matches on its text.
   List<Match> valuesIn(NumberLine line) {
     final values = <Match>[];
     for (final label in _label.allMatches(line.text)) {
+      if (!_allowed(label, line.text, line.bounds)) continue;
       final value = _digits.matchAsPrefix(line.text, label.end);
       if (value == null || !_fits(label, value)) continue;
       if (label.group(0)!.contains('\t')) {
@@ -104,7 +138,10 @@ class FinancialNumbers {
     final bounds = rangeBounds(line, leading.start, leading.end);
     if (bounds != null &&
         _standalone.any(
-          (label) => _near(label.bounds, bounds) && _fits(label.match, leading),
+          (label) =>
+              _allowed(label.match, label.match.input, label.bounds) &&
+              _near(label.bounds, bounds) &&
+              _fits(label.match, leading),
         )) {
       values.add(leading);
     }
