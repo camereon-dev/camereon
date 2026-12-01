@@ -145,7 +145,8 @@ class PhotoEditorViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 読み込み後に検出を始める。裏にいる間（[active] が false）は、また呼ばれるまで待つ。
+  /// 読み込み後に検出を始め、裏に回って止めた顔検出は前面に戻ったらやり直す。
+  /// 裏にいる間（[active] が false）は、また呼ばれるまで待つ。
   void startDetection({required bool active}) {
     final source = _source;
     if (_busy || _loadError != null || source == null) return;
