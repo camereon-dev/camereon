@@ -1,19 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../services/app_info.dart';
+import '../services/app_services.dart';
 
 /// The installed version and build number, for problem reports.
 class AppVersion extends StatefulWidget {
-  const AppVersion({super.key, this.info = const AppInfo()});
-
-  final AppInfo info;
+  const AppVersion({super.key});
 
   @override
   State<AppVersion> createState() => _AppVersionState();
 }
 
 class _AppVersionState extends State<AppVersion> {
-  late final _version = widget.info.version();
+  late final _version = context.read<AppServices>().appInfo.version();
 
   @override
   Widget build(BuildContext context) => FutureBuilder<(String, String)>(

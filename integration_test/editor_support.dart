@@ -1,12 +1,22 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:camereon/app.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
+import 'package:camereon/features/settings/settings_store.dart';
+import 'package:camereon/services/app_services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+/// [child] with the real app services, except those [services] replaces.
+Widget withServices(Widget child, [AppServices? services]) => AppScope(
+  services: services ?? AppServices(),
+  settings: SettingsController(MemorySettingsStore()),
+  child: child,
+);
 
 Future<void> editorAction(WidgetTester tester, String label) async {
   final text = find.text(label);

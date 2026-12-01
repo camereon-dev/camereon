@@ -11,5 +11,5 @@ Future<void> main() async {
   // Finish cleanup before the camera can create a new capture, and read the
   // settings first so the camera opens once, at the chosen resolution.
   await Future.wait([deleteLeftoverCaptures(), settings.load()]);
-  runApp(CamereonApp(settings: settings, services: AppServices()));
+  runApp(CamereonApp(services: AppServices(), settings: settings));
 }

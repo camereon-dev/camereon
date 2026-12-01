@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app_scope.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('dev.camereon/app_info');
@@ -16,7 +18,7 @@ void main() {
       return {'versionName': '0.1.0-beta.73', 'versionCode': '73'};
     });
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: AppVersion())),
+      withServices(const MaterialApp(home: Scaffold(body: AppVersion()))),
     );
     await tester.pumpAndSettle();
     expect(find.text('バージョン 0.1.0-beta.73 (73)'), findsOneWidget);
@@ -28,7 +30,7 @@ void main() {
       (call) async => throw PlatformException(code: 'unavailable'),
     );
     await tester.pumpWidget(
-      const MaterialApp(home: Scaffold(body: AppVersion())),
+      withServices(const MaterialApp(home: Scaffold(body: AppVersion()))),
     );
     await tester.pumpAndSettle();
     expect(find.text('バージョンを取得できませんでした'), findsOneWidget);

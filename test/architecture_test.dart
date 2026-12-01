@@ -30,6 +30,21 @@ void main() {
     expect(offenders, isEmpty);
   });
 
+  // Screens read AppServices with context.read and hand what they need to
+  // their controllers, so controllers stay testable without widgets.
+  test('only screens and widgets read dependencies from provider', () {
+    final offenders = [
+      for (final MapEntry(:key, :value) in sources.entries)
+        if ((key.startsWith('lib/core/') ||
+                key.startsWith('lib/services/') ||
+                RegExp(r'(extends|with) (ChangeNotifier|ValueNotifier)\b')
+                    .hasMatch(value)) &&
+            value.contains('package:provider/'))
+          key,
+    ];
+    expect(offenders, isEmpty);
+  });
+
   test('services and shared ui do not depend on features', () {
     final offenders = [
       for (final MapEntry(:key, :value) in sources.entries)

@@ -31,7 +31,8 @@ lib/core/       データと純粋な判定処理。他の層に依存しない
 
 - 依存は上から下へ一方向。`test/architecture_test.dart` が検査する。テストが落ちたら置き場所を見直す。
 - 画面は配置・ダイアログ・メッセージ・触覚フィードバック・画面遷移だけ。状態と段取りはコントローラーに置き、コントローラーは BuildContext を持たない。
-- 端末の機能は `AppServices`（`lib/services/app_services.dart`）を通して渡す。新しく足すものは必ずここを通す。
+- 端末の機能と写真の加工は `AppServices`（`lib/services/app_services.dart`）にまとめ、`AppScope`（`lib/app.dart`）が provider で全画面に配る。新しく足すものも必ずここに入れる。
+- 画面は `context.read<AppServices>()` で最初に1回だけ取り出し、コントローラーには引数で渡す。コントローラー・`core/`・`services/` は provider を使わない。Widget の中で `PlatformPhotoSaver()` のように実物を作らない。
 - 写真の解析は `analysisPixels(photo)` を使い、自分でデコードし直さない。
 - 詳しくは `docs/architecture.md`。まだ決まりどおりになっていない箇所は、その「既知の改善点」と Issue #74 にある。
 

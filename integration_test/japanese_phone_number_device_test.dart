@@ -22,6 +22,8 @@ import 'package:path_provider/path_provider.dart';
 
 import 'editor_support.dart';
 
+import 'package:camereon/services/app_services.dart';
+
 class _RecordingOcr implements RegionDetector {
   RegionDetection? result;
   @override
@@ -193,12 +195,9 @@ void main() {
       final detector = _RecordingOcr();
       final saver = _RecordingSaver();
       await tester.pumpWidget(
-        MaterialApp(
-          home: PhotoEditorScreen(
-            photo: XFile.fromData(bytes),
-            addressDetector: detector,
-            saver: saver,
-          ),
+        withServices(
+          MaterialApp(home: PhotoEditorScreen(photo: XFile.fromData(bytes))),
+          AppServices(textDetector: (_) => detector, saver: saver),
         ),
       );
       await _until(

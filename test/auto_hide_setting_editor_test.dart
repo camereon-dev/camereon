@@ -1,13 +1,13 @@
 import 'package:camera/camera.dart';
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/detection/region_detector.dart';
-import 'package:camereon/core/photo/frosted_preview.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/features/editor/photo_editor_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/photo_editor.dart' as editor;
+import 'support/app_scope.dart';
 
 class _Faces implements PhotoFaceDetector {
   final face = FaceCandidate(
@@ -37,17 +37,18 @@ void main() {
     final faces = _Faces();
     final addresses = editor.FakeDetector()..candidates.add(address);
     await tester.pumpWidget(
-      MaterialApp(
-        home: PhotoEditorScreen(
-          photo: XFile.fromData(processor.source.bytes),
-          processor: processor,
-          saver: editor.FakeSaver(),
-          faceDetector: faces,
-          addressDetector: addresses,
-          previewer: const FrostedPreviewer.none(),
-          sharer: editor.FakeSharer(),
-          initialCandidates: initialCandidates,
-          autoHideKinds: autoHideKinds,
+      withServices(
+        MaterialApp(
+          home: PhotoEditorScreen(
+            photo: XFile.fromData(processor.source.bytes),
+            initialCandidates: initialCandidates,
+            autoHideKinds: autoHideKinds,
+          ),
+        ),
+        services: editor.editorServices(
+          processor,
+          faces: faces,
+          addresses: addresses,
         ),
       ),
     );

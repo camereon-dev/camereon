@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
-import '../../core/detection/japanese_address_detector.dart';
 import '../../core/detection/region_detector.dart';
 import '../../core/photo/photo_images.dart';
 import '../../services/app_services.dart';
@@ -25,14 +25,10 @@ import 'widgets/camera_message.dart';
 /// カメラの起動・終了は [CameraSession]、左下のサムネイルは
 /// [LibraryThumbnail] が持つ。この画面は写真の入口（撮影・写真一覧・
 /// システムの選択画面・サンプル）から編集画面へ渡すことと、配置を担当する。
+///
+/// 設定と端末の機能は、上の `AppScope` から受け取る。
 class CameraScreen extends StatefulWidget {
-  const CameraScreen({super.key, this.settings, this.services});
-
-  /// 起動をまたいで保存される設定。渡さない場合はこの起動の間だけ既定値を使う。
-  final SettingsController? settings;
-
-  /// 端末の機能（写真ライブラリ・保存・検出など）。渡さない場合は実機のもの。
-  final AppServices? services;
+  const CameraScreen({super.key});
 
   @override
   State<CameraScreen> createState() => _CameraScreenState();
@@ -40,11 +36,8 @@ class CameraScreen extends StatefulWidget {
 
 class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
-  SettingsController? _ownedSettings;
-  late final SettingsController _settings =
-      widget.settings ??
-      (_ownedSettings = SettingsController(MemorySettingsStore()));
-  late final AppServices _services = widget.services ?? AppServices();
+  late final _settings = context.read<SettingsController>();
+  late final _services = context.read<AppServices>();
   late final _camera = CameraSession(resolution: _settings.value.resolution);
   final _rotation = DeviceRotation();
   late final PhotoLibrary _library = _services.library;
@@ -69,7 +62,6 @@ class _CameraScreenState extends State<CameraScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _settings.removeListener(_settingsChanged);
-    _ownedSettings?.dispose();
     _camera
       ..removeListener(_changed)
       ..dispose();
@@ -186,7 +178,7 @@ class _CameraScreenState extends State<CameraScreen>
       final choice = await Navigator.of(context).push<LibraryChoice>(
         MaterialPageRoute(
           fullscreenDialog: true,
-          builder: (_) => LibraryScreen(library: _library),
+          builder: (_) => const LibraryScreen(),
         ),
       );
       if (!mounted || _isCapturing) return;
@@ -234,14 +226,7 @@ class _CameraScreenState extends State<CameraScreen>
             photo: photo,
             placeholder: placeholder,
             initialCandidates: initialCandidates,
-            saver: _services.saver,
-            sharer: _services.sharer,
-            faceDetector: _services.faces,
-            addressDetector: JapaneseAddressDetector(
-              recognizer: _services.text,
-              addressMode: _settings.value.addressMode,
-            ),
-            systemSettings: _services.systemSettings,
+            addressMode: _settings.value.addressMode,
             autoHideKinds: _settings.value.autoHideKinds,
             onSaved: (jpeg) => _thumbnail.show(
               jpeg.bytes,
@@ -263,11 +248,8 @@ class _CameraScreenState extends State<CameraScreen>
 
   Future<void> _openSettings() => Navigator.of(context).push<void>(
     MaterialPageRoute(
-      builder: (_) => SettingsScreen(
-        settings: _settings,
-        appInfo: _services.appInfo,
-        onOpenSample: () => unawaited(_openSample()),
-      ),
+      builder: (_) =>
+          SettingsScreen(onOpenSample: () => unawaited(_openSample())),
     ),
   );
 

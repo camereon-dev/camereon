@@ -48,8 +48,12 @@ core/      データと純粋な判定処理                   → 他の層に�
 ## 端末とのやり取り（services）
 
 - MethodChannel を作るのは `lib/services/` だけ。チャネル名は `dev.camereon/<機能名>`。
-- 端末の機能は `AppServices` にまとまっている。`main()` が実機用を作り、`CamereonApp` → `CameraScreen` → 各画面へ渡す。テストは必要なものだけ偽物にする。新しく足すものは必ずここを通す。
-- まだ `AppServices` を通っていないもの（カメラ本体、端末の向き、設定ファイル、アセット読み込み、編集画面の既定値）は `docs/architecture.md` の「既知の改善点」にある。真似して増やさず、触るついでに寄せられるなら寄せる。
+- 端末の機能と写真の加工は `AppServices` にまとまっている。`main()` が実機用と設定（`SettingsController`）を1回だけ作り、`AppScope`（`lib/app.dart`）が provider で全画面に配る。新しく足すものは必ずここに入れる。
+- 画面は `context.read<AppServices>()` を State のフィールドで1回だけ呼び、コントローラーには引数で渡す。`context.watch` や `Consumer` で画面全体を作り直さない（状態の変化はコントローラーの `ChangeNotifier` で伝える）。
+- コントローラー（`ChangeNotifier`）・`core/`・`services/` は provider を使わない。`test/architecture_test.dart` が検査する。理由: コントローラーを Widget なしでテストできるようにするため。
+- 写真ごとに状態を持つもの（`FrostedPreviewer`）は `AppServices` にインスタンスではなく作る関数で持たせる（`previewer()`）。共有すると前の写真の画素が残る。
+- 画面どうしで値を渡すとき（編集画面の「自動で隠す種類」など）は、設定の機能に依存させず、開く側が引数で渡す。
+- まだ `AppServices` を通っていないもの（カメラ本体、端末の向き、設定ファイル、アセット読み込み）は `docs/architecture.md` の「既知の改善点」にある。真似して増やさず、触るついでに寄せられるなら寄せる。
 - `core/` がその機能を必要とするとき（OCR・顔検出・保存・共有など）は、インターフェースを `core/` に置き、実装を `services/` に置く。
 - 新しいサービスの追加手順は `references/adding-a-service.md`。
 
@@ -88,7 +92,8 @@ core/      データと純粋な判定処理                   → 他の層に�
 ## テスト
 
 - 判定・計算は `test/core/` で単体テストする。コントローラーや `MaskHistory`・`DetectionSession` は Widget なしでテストできる（`test/features/editor/`）。
-- 編集画面の Widget テストは `test/support/photo_editor.dart` の `open()` と `FakeDetector`・`FakeProcessor`・`FakeSaver` を使う。
+- 画面の Widget テストは `test/support/app_scope.dart` の `withServices` で包み、偽物にしたいものだけ `AppServices(...)` に渡す。アプリ全体は `testApp()`。
+- 編集画面の Widget テストは `test/support/photo_editor.dart` の `open()`（中で `editorServices` を使う）と `FakeDetector`・`FakeProcessor`・`FakeSaver` を使う。
 - カメラ画面のテストは `test/camera_screen_test.dart` の `FakeCameraPlatform` とチャネルのモックを使う。
 - 端末側（Kotlin / Swift）を変えたら、Dart のテストでは確かめられないことを PR に書き、確認用 APK や iPhone で確かめてもらう。
 

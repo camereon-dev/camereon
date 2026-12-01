@@ -5,21 +5,12 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/analysis/face_detection.dart';
+import 'package:provider/provider.dart';
+
 import '../../core/detection/address_detection_mode.dart';
-import '../../core/detection/japanese_address_detector.dart';
 import '../../core/detection/region_detector.dart';
-import '../../core/photo/flutter_photo_processor.dart';
-import '../../core/photo/frosted_preview.dart';
 import '../../core/photo/photo_images.dart';
-import '../../core/photo/photo_processor.dart';
-import '../../core/photo/photo_saver.dart';
-import '../../core/photo/photo_sharer.dart';
-import '../../services/face_detector.dart';
-import '../../services/photo_saver.dart';
-import '../../services/photo_sharer.dart';
-import '../../services/system_settings.dart';
-import '../../services/text_recognizer.dart';
+import '../../services/app_services.dart';
 import '../../ui/glass_photo_chrome.dart';
 import 'photo_editor_controller.dart';
 import 'widgets/brush_loupe.dart';
@@ -44,14 +35,8 @@ class PhotoEditorScreen extends StatefulWidget {
     super.key,
     required this.photo,
     this.onSourceLoaded,
-    this.processor,
-    this.saver,
-    this.faceDetector,
-    this.previewer,
     this.initialCandidates,
-    this.addressDetector,
     this.addressMode = AddressDetectionMode.placeNames,
-    this.sharer,
     this.autoHideKinds = const {
       CandidateKind.address,
       CandidateKind.phone,
@@ -59,27 +44,18 @@ class PhotoEditorScreen extends StatefulWidget {
     },
     this.onSaved,
     this.placeholder,
-    this.systemSettings = const SystemSettings(),
   });
 
   final XFile photo;
   final ValueChanged<SourcePhoto>? onSourceLoaded;
-  final PhotoProcessor? processor;
-  final PhotoSaver? saver;
-  final PhotoFaceDetector? faceDetector;
-  final RegionDetector? addressDetector;
   final AddressDetectionMode addressMode;
+
+  /// Detected kinds that start hidden. Other kinds still get frames to tap.
+  final Set<CandidateKind> autoHideKinds;
 
   /// Trusted candidates in normalized photo coordinates, hidden before display.
   /// Called once after loading; user choices are never reset by detection.
   final List<RegionCandidate> Function(SourcePhoto)? initialCandidates;
-
-  /// Builds the frosted preview of selected areas; tests pass [FrostedPreviewer.none].
-  final FrostedPreviewer? previewer;
-  final PhotoSharer? sharer;
-
-  /// Detected kinds that start hidden. Other kinds still get frames to tap.
-  final Set<CandidateKind> autoHideKinds;
 
   /// Called with the redacted photo once it is in the photo library.
   final ValueChanged<RedactedJpeg>? onSaved;
@@ -87,28 +63,21 @@ class PhotoEditorScreen extends StatefulWidget {
   /// A small image of [photo] to show, blurred, while the photo loads.
   final Uint8List? placeholder;
 
-  /// Opens the app's system settings when saving needs a permission.
-  final SystemSettings systemSettings;
-
   @override
   State<PhotoEditorScreen> createState() => _PhotoEditorScreenState();
 }
 
 class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     with WidgetsBindingObserver {
+  late final _services = context.read<AppServices>();
   late final _editor = PhotoEditorController(
     photo: widget.photo,
-    processor: widget.processor ?? FlutterPhotoProcessor(),
-    saver: widget.saver ?? PlatformPhotoSaver(),
-    sharer: widget.sharer ?? PlatformPhotoSharer(),
-    faceDetector: widget.faceDetector ?? PlatformFaceDetector(),
-    textDetector:
-        widget.addressDetector ??
-        JapaneseAddressDetector(
-          recognizer: PlatformTextRecognizer(),
-          addressMode: widget.addressMode,
-        ),
-    previewer: widget.previewer ?? FrostedPreviewer(),
+    processor: _services.processor,
+    saver: _services.saver,
+    sharer: _services.sharer,
+    faceDetector: _services.faces,
+    textDetector: _services.textDetector(widget.addressMode),
+    previewer: _services.previewer(),
     autoHideKinds: widget.autoHideKinds,
     initialCandidates: widget.initialCandidates,
   );
@@ -328,7 +297,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   Future<void> _openSettings() async {
     // On failure the edited photo stays, and saving can be tried again.
-    await widget.systemSettings.open();
+    await _services.systemSettings.open();
   }
 
   @override

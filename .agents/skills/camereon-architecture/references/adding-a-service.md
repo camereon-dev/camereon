@@ -44,9 +44,21 @@ lib/services/text_recognizer.dart         class PlatformTextRecognizer implement
 
 画面からしか使わないなら、インターフェースは作らなくてよい（`SystemSettings`、`PhotoPicker`）。
 
-## 3. `AppServices` に足して画面へ渡す
+## 3. `AppServices` に足して画面で取り出す
 
-`lib/services/app_services.dart` にフィールドと既定値を足す。画面は `AppServices` から受け取る。Widget やコントローラーの奥で `DeviceStorage()` を直接作らない（どこで端末を呼んでいるか追えなくなる）。
+`lib/services/app_services.dart` にフィールドと既定値を足す。`AppScope` が provider で全画面に配るので、受け渡しのコードは要らない。
+
+```dart
+// 画面（State）: 最初に1回だけ取り出す
+late final _storage = context.read<AppServices>().storage;
+// コントローラー: 引数で受け取る
+SaveController(storage: _storage)
+```
+
+- Widget やコントローラーの奥で `DeviceStorage()` を直接作らない（どこで端末を呼んでいるか追えなくなる）。
+- コントローラーで `context.read` しない。コントローラーは BuildContext も provider も知らない。
+- 写真ごとに状態を持つなら、インスタンスではなく作る関数を持たせる（`AppServices.previewer` が手本）。
+- テストは `withServices(画面, services: AppServices(storage: FakeStorage()))` で包む。
 
 ## 4. Android 側
 
