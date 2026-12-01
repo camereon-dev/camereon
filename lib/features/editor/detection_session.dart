@@ -35,6 +35,7 @@ class DetectionSession extends ChangeNotifier {
   var _faces = _Faces.idle;
   // 取り消した顔の検出もネイティブ側では動き続けるので、終わるまで次を始めない
   bool _faceCallRunning = false;
+  bool _restartFaces = false;
   int _faceEpoch = 0;
   bool _textRunning = false;
   bool _textFailed = false;
@@ -74,10 +75,14 @@ class DetectionSession extends ChangeNotifier {
     }
   }
 
-  /// 両方の検出を1回だけ始める。
+  /// 両方の検出を1回だけ始める。始めた後は、裏に回って止めた顔検出だけをやり直す。
   /// 裏にいる間（[active] が false）は始めないので、戻ったらもう一度呼ぶ。
   void start(SourcePhoto photo, {required bool active}) {
-    if (_started || _disposed) return;
+    if (_disposed) return;
+    if (_started) {
+      if (active) _resumeFaces(photo);
+      return;
+    }
     if (!active) {
       if (_faces == _Faces.idle) {
         _faces = _Faces.interrupted;
@@ -101,12 +106,28 @@ class DetectionSession extends ChangeNotifier {
 
   /// 顔の検出を止め（やり直せる）、遅れて届く文字の結果は捨てる。
   void cancel() {
+    _restartFaces = false;
     _interruptFaces();
     _epoch++;
   }
 
-  /// 顔の検出は裏では動かせないので止め、戻ったらやり直す。
-  void pause() => _interruptFaces();
+  /// 顔の検出は裏では動かせないので止める。戻って [start] を呼ぶとやり直す。
+  void pause() {
+    _restartFaces = false;
+    _interruptFaces();
+  }
+
+  // 失敗はやり直しボタンに任せ、裏に回って止めたものだけ自動で戻す
+  void _resumeFaces(SourcePhoto photo) {
+    if (_faces != _Faces.interrupted) return;
+    _photo = photo;
+    // 止めた呼び出しが端末側でまだ動いているなら、終わってから始める
+    if (_faceCallRunning) {
+      _restartFaces = true;
+      return;
+    }
+    unawaited(_detectFaces(photo));
+  }
 
   void _interruptFaces() {
     if (_disposed || _faces != _Faces.detecting) return;
@@ -141,7 +162,11 @@ class DetectionSession extends ChangeNotifier {
       _faces = _Faces.failed;
     } finally {
       _faceCallRunning = false;
-      if (!_disposed) {
+      final restart = _restartFaces && _faces == _Faces.interrupted;
+      _restartFaces = false;
+      if (restart && !_disposed) {
+        unawaited(_detectFaces(photo));
+      } else if (!_disposed) {
         _releasePixelsWhenIdle();
         notifyListeners();
       }

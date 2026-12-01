@@ -88,28 +88,44 @@ void main() {
     expect(processor.received, [address.region]);
   });
 
-  testWidgets('an interrupted face scan still requires confirmation', (
-    tester,
-  ) async {
-    final processor = editor.FakeProcessor(200, 100);
-    final saver = editor.FakeSaver();
-    final faces = _PendingFaces();
-    await editor.open(tester, processor, saver, faces: faces, settle: false);
-    expect(find.bySemanticsLabel('検出中'), findsOneWidget);
+  testWidgets(
+    'a face scan stopped in the background still requires confirmation',
+    (tester) async {
+      final processor = editor.FakeProcessor(200, 100);
+      final saver = editor.FakeSaver();
+      final faces = _PendingFaces();
+      await editor.open(tester, processor, saver, faces: faces, settle: false);
+      expect(find.bySemanticsLabel('検出中'), findsOneWidget);
 
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump();
-    await editor.tapText(tester, '写真に保存');
-    expect(find.text('このまま保存'), findsOneWidget);
-    expect(processor.received, isNull);
-    expect(saver.calls, 0);
+      // 通知を引き出しただけ（inactive）では止めない
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.bySemanticsLabel('検出中'), findsOneWidget);
 
-    faces.result.complete([FaceCandidate('face', address.region)]);
-    await tester.pumpAndSettle();
-    await editor.tapText(tester, 'このまま保存');
-    expect(saver.calls, 1);
-  });
+      // 裏に回ると止める。端末側の呼び出しが終わるまでは止まったままなので、保存には確認が要る
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pump();
+      await editor.tapText(tester, '写真に保存');
+      expect(find.text('このまま保存'), findsOneWidget);
+      expect(processor.received, isNull);
+      expect(saver.calls, 0);
+
+      faces.result.complete([FaceCandidate('face', address.region)]);
+      await tester.pumpAndSettle();
+      await editor.tapText(tester, 'このまま保存');
+      expect(saver.calls, 1);
+    },
+  );
 
   testWidgets('a scan that adds a mask after saving requires a fresh save', (
     tester,
