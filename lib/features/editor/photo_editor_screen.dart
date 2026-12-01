@@ -12,7 +12,7 @@ import '../../core/detection/region_detector.dart';
 import '../../core/photo/photo_images.dart';
 import '../../services/app_services.dart';
 import '../../ui/glass_photo_chrome.dart';
-import 'photo_editor_controller.dart';
+import 'photo_editor_view_model.dart';
 import 'widgets/brush_loupe.dart';
 import 'widgets/editor_canvas.dart';
 import 'widgets/editor_dock.dart';
@@ -23,13 +23,8 @@ export 'widgets/editor_canvas.dart' show EditTool, brushScreenRadius;
 export 'widgets/eraser_icon.dart';
 export 'widgets/selection_painter.dart';
 
-/// The editor opens right after capture with everything detected already
-/// hidden, and saves from there. Frames toggle with a tap, one finger paints
-/// with the current tool, two fingers zoom and pan. Every change can be undone
-/// and redone, and nothing is written until the user saves.
-///
-/// State and outside effects live in [PhotoEditorController]; this widget
-/// lays out the parts and reports results (dialogs, messages, haptics).
+/// 検出したものを隠した状態で開く編集画面。保存するまで何も書き出さない。
+/// タップで枠を切り替え、1本指で塗り、2本指で拡大・移動する。
 class PhotoEditorScreen extends StatefulWidget {
   const PhotoEditorScreen({
     super.key,
@@ -50,17 +45,17 @@ class PhotoEditorScreen extends StatefulWidget {
   final ValueChanged<SourcePhoto>? onSourceLoaded;
   final AddressDetectionMode addressMode;
 
-  /// Detected kinds that start hidden. Other kinds still get frames to tap.
+  /// 最初から隠す種類。ほかの種類も枠は出て、タップで隠せる。
   final Set<CandidateKind> autoHideKinds;
 
-  /// Trusted candidates in normalized photo coordinates, hidden before display.
-  /// Called once after loading; user choices are never reset by detection.
+  /// 表示より前に隠す確かな候補。座標は正規化した写真（[SourcePhoto]）の画素。
+  /// 読み込み後に1回だけ呼ぶ。そのあとの検出で利用者の選択は戻さない。
   final List<RegionCandidate> Function(SourcePhoto)? initialCandidates;
 
-  /// Called with the redacted photo once it is in the photo library.
+  /// 隠した写真を写真ライブラリに保存したら、その写真を渡して呼ぶ。
   final ValueChanged<RedactedJpeg>? onSaved;
 
-  /// A small image of [photo] to show, blurred, while the photo loads.
+  /// 読み込み中にぼかして出す、[photo] の小さな画像。
   final Uint8List? placeholder;
 
   @override
@@ -69,15 +64,10 @@ class PhotoEditorScreen extends StatefulWidget {
 
 class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     with WidgetsBindingObserver {
-  late final _services = context.read<AppServices>();
-  late final _editor = PhotoEditorController(
+  late final _editor = PhotoEditorViewModel.of(
+    context.read<AppServices>(),
     photo: widget.photo,
-    processor: _services.processor,
-    saver: _services.saver,
-    sharer: _services.sharer,
-    faceDetector: _services.faces,
-    textDetector: _services.textDetector(widget.addressMode),
-    previewer: _services.previewer(),
+    addressMode: widget.addressMode,
     autoHideKinds: widget.autoHideKinds,
     initialCandidates: widget.initialCandidates,
   );
@@ -141,7 +131,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (!_live.active) _editor.retry();
   }
 
-  /// Light feedback for each change the user makes.
+  /// 利用者の操作で何か変わったら、軽く振動して伝える。
   void _feedback(bool changed) {
     if (changed) unawaited(HapticFeedback.selectionClick());
   }
@@ -156,7 +146,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
       _toggle(hits.first);
       return;
     }
-    // Identical boxes remain independently selectable without a permanent list.
+    // 同じ位置に重なった枠も1つずつ選べるよう、そのときだけ一覧を出す
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -226,7 +216,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   Future<void> _save() async {
     if (!_canSave) return;
     if (_editor.scanIncomplete) {
-      // Saving after a failed scan is allowed, but never by accident.
+      // 検出に失敗しても保存はできるが、うっかり保存しないよう確かめる
       final retryAvailable = _editor.canRetry;
       final choice = await showDialog<bool>(
         context: context,
@@ -289,15 +279,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
           SnackBar(
             content: Text(message),
             action: action,
-            // Float above the dock: the save button stays reachable.
+            // 保存ボタンを隠さないよう、下の操作バーより上に浮かせる
             behavior: SnackBarBehavior.floating,
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 168),
           ),
         );
 
   Future<void> _openSettings() async {
-    // On failure the edited photo stays, and saving can be tried again.
-    await _services.systemSettings.open();
+    // 開けなくても編集中の写真はそのままなので、もう一度保存できる
+    await _editor.openSystemSettings();
   }
 
   @override
@@ -417,7 +407,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   }
 }
 
-/// The photo, heavily blurred and dimmed, behind everything.
+/// いちばん後ろに敷く、強くぼかして暗くした写真。
 class _Backdrop extends StatelessWidget {
   const _Backdrop({required this.source});
 
@@ -430,7 +420,7 @@ class _Backdrop extends StatelessWidget {
         opacity: .22,
         child: ImageFiltered(
           imageFilter: ui.ImageFilter.blur(sigmaX: 44, sigmaY: 44),
-          // Heavily blurred: a small decode is indistinguishable.
+          // 強くぼかすので、小さくデコードしても見た目は変わらない
           child: Image.memory(
             source.bytes,
             fit: BoxFit.cover,
@@ -443,8 +433,7 @@ class _Backdrop extends StatelessWidget {
   );
 }
 
-/// While the photo loads: a spinner over the blurred [placeholder] if any;
-/// after a failure, the reason and a retry button.
+/// 読み込み中はぼかした [placeholder] の上にスピナー、失敗したら理由と再試行ボタンを出す。
 class _Loading extends StatelessWidget {
   const _Loading({
     required this.error,

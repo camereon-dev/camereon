@@ -10,33 +10,31 @@ import '../../core/detection/region_detector.dart';
 import '../../core/photo/frosted_preview.dart';
 import '../../core/photo/hide_region.dart';
 import '../../core/photo/photo_images.dart';
-import '../../core/photo/photo_processing_exception.dart';
-import '../../core/photo/photo_processor.dart';
-import '../../core/photo/photo_saver.dart';
 import '../../core/photo/photo_sharer.dart';
+import '../../core/detection/address_detection_mode.dart';
+import '../../services/app_services.dart';
+import '../../services/system_settings_service.dart';
+import '../../usecases/load_photo.dart';
+import '../../usecases/save_redacted_photo.dart';
 import 'detection_session.dart';
 import 'frosted_patch_cache.dart';
 import 'mask_history.dart';
 
-/// How a save attempt ended, for the screen to report.
-enum SaveOutcome { saved, processingFailed, permissionDenied, failed }
+export '../../usecases/save_redacted_photo.dart' show SaveOutcome;
 
-/// Everything the editor knows about one photo: loading it, the detected
-/// frames, the user's masks with undo and redo, and saving and sharing.
-///
-/// It has no widgets and no BuildContext. All outside effects go through the
-/// injected [PhotoProcessor], [PhotoSaver], [PhotoSharer] and detectors, so
-/// the screen only draws this state and reports results to the user.
-class PhotoEditorController extends ChangeNotifier {
-  PhotoEditorController({
+/// 編集画面で1枚の写真を扱う。読み込み・検出した枠・隠す範囲と元に戻す・保存と共有。
+/// 手順は [LoadPhoto] と [SaveRedactedPhoto] に任せ、画面は状態を描いて結果を伝えるだけ。
+class PhotoEditorViewModel extends ChangeNotifier {
+  PhotoEditorViewModel({
     required this.photo,
-    required this._processor,
-    required this._saver,
+    required this._loadPhoto,
+    required this._savePhoto,
     required this._sharer,
     required PhotoFaceDetector faceDetector,
     required RegionDetector textDetector,
     required FrostedPreviewer previewer,
     required this._autoHideKinds,
+    this._systemSettings = const SystemSettingsService(),
     this._initialCandidates,
   }) : _patches = FrostedPatchCache(previewer) {
     _detection = DetectionSession(
@@ -47,11 +45,32 @@ class PhotoEditorController extends ChangeNotifier {
     _patches.addListener(notifyListeners);
   }
 
+  /// アプリの Service から、[photo] を編集する ViewModel を組み立てる。
+  factory PhotoEditorViewModel.of(
+    AppServices services, {
+    required XFile photo,
+    required AddressDetectionMode addressMode,
+    required Set<CandidateKind> autoHideKinds,
+    List<RegionCandidate> Function(SourcePhoto)? initialCandidates,
+  }) => PhotoEditorViewModel(
+    photo: photo,
+    loadPhoto: LoadPhoto(services.processor),
+    savePhoto: SaveRedactedPhoto(services.processor, services.saver),
+    sharer: services.sharer,
+    faceDetector: services.faces,
+    textDetector: services.textDetector(addressMode),
+    previewer: services.previewer(),
+    autoHideKinds: autoHideKinds,
+    systemSettings: services.systemSettings,
+    initialCandidates: initialCandidates,
+  );
+
   final XFile photo;
-  final PhotoProcessor _processor;
-  final PhotoSaver _saver;
+  final LoadPhoto _loadPhoto;
+  final SaveRedactedPhoto _savePhoto;
   final PhotoSharer _sharer;
   final Set<CandidateKind> _autoHideKinds;
+  final SystemSettingsService _systemSettings;
   final List<RegionCandidate> Function(SourcePhoto)? _initialCandidates;
   final FrostedPatchCache _patches;
   late final DetectionSession _detection;
@@ -63,28 +82,28 @@ class PhotoEditorController extends ChangeNotifier {
   RedactedJpeg? _savedJpeg;
   bool _disposed = false;
 
-  // --- State ---------------------------------------------------------------
+  // --- 状態 ---
 
-  /// The normalized photo, once loaded.
+  /// 読み込んで正規化した写真。読み込むまでは null。
   SourcePhoto? get source => _source;
 
-  /// Loading or saving; nothing else can start meanwhile.
+  /// 読み込み中か保存中。この間はほかの操作を始めない。
   bool get busy => _busy;
 
-  /// Why loading failed, or null.
+  /// 読み込めなかった理由の文言。読み込めたら null。
   String? get loadError => _loadError;
 
   List<RegionCandidate> get candidates => _detection.candidates;
   Set<RegionCandidate> get selected => _history.selected;
 
-  /// Masks to draw and save, in order.
+  /// 描いて保存する隠す範囲。この順に重ねる。
   List<HideRegion> get regions => _history.regions;
   Map<HideRegion, FrostedPatch> get patches => _patches.patches;
 
   bool get canUndo => !_busy && _history.canUndo;
   bool get canRedo => !_busy && _history.canRedo;
 
-  /// The user changed something since opening.
+  /// 開いてから利用者が手を加えた。
   bool get edited => _history.edited;
 
   bool get scanning => _detection.scanning;
@@ -92,55 +111,48 @@ class PhotoEditorController extends ChangeNotifier {
   bool get canRetry => _detection.canRetry;
   bool get truncated => _detection.truncated;
 
-  /// Automatic results stay hidden behind the scan until they are complete,
-  /// so the original never shows with a missing mask.
+  /// 検出中は写真をぼかしたまま編集させない。隠し漏れのある元写真を見せないため。
   bool get canEdit => !_busy && _source != null && !scanning;
 
   bool get saved => _savedJpeg != null;
   bool get canSave => canEdit && !saved;
   bool get canShare => saved && !_busy && !scanning;
 
-  // --- Loading and detection -----------------------------------------------
+  // --- 読み込みと検出 ---
 
   Future<void> load() async {
     _busy = true;
     _loadError = null;
     notifyListeners();
-    try {
-      final source = await _processor.normalize(await photo.readAsBytes());
-      if (_disposed) return;
-      final initial = (_initialCandidates?.call(source) ?? const [])
-          .where((c) => textKinds.contains(c.kind))
-          .toList();
-      _source = source;
-      _detection.seed(initial);
-      _history.reset(initial.where(_shouldHide));
-      _patches.update(regions);
-      unawaited(_patches.load(source));
-    } catch (error) {
-      if (_disposed) return;
-      _loadError =
-          error is PhotoProcessingException &&
-              error.reason == PhotoProcessingFailure.imageTooLarge
-          ? '写真のサイズが対応上限を超えています'
-          : '写真を読み込めませんでした';
-    } finally {
-      if (!_disposed) {
-        _busy = false;
-        notifyListeners();
-      }
+    final result = await _loadPhoto(photo.readAsBytes);
+    if (_disposed) return;
+    switch (result) {
+      case PhotoLoaded(photo: final source):
+        final initial = (_initialCandidates?.call(source) ?? const [])
+            .where((c) => textKinds.contains(c.kind))
+            .toList();
+        _source = source;
+        _detection.seed(initial);
+        _history.reset(initial.where(_shouldHide));
+        _patches.update(regions);
+        unawaited(_patches.load(source));
+      case PhotoLoadFailed(reason: LoadFailure.tooLarge):
+        _loadError = '写真のサイズが対応上限を超えています';
+      case PhotoLoadFailed():
+        _loadError = '写真を読み込めませんでした';
     }
+    _busy = false;
+    notifyListeners();
   }
 
-  /// Starts detection once the photo is loaded; while the app is in the
-  /// background ([active] false) it waits until called again.
+  /// 読み込み後に検出を始める。裏にいる間（[active] が false）は、また呼ばれるまで待つ。
   void startDetection({required bool active}) {
     final source = _source;
     if (_busy || _loadError != null || source == null) return;
     _detection.start(source, active: active);
   }
 
-  /// Face detection cannot run in the background.
+  /// 顔の検出は裏では動かせないので止める。
   void pauseDetection() => _detection.pause();
 
   void retry() {
@@ -149,14 +161,14 @@ class PhotoEditorController extends ChangeNotifier {
     _detection.retry(source);
   }
 
-  /// Stops detection before the editor closes.
+  /// 編集画面を閉じる前に検出を止める。
   void close() => _detection.cancel();
 
   bool _shouldHide(RegionCandidate candidate) =>
       _autoHideKinds.contains(candidate.kind) &&
       (candidate is! PhoneNumberCandidate || candidate.automaticallySelected);
 
-  /// Automatic discovery isn't an undo step (see [MaskHistory]).
+  /// 自動で隠したものは「元に戻す」の対象にしない（[MaskHistory] を参照）。
   void _hideAutomatically(RegionCandidate candidate) {
     if (!_shouldHide(candidate)) return;
     if (_history.hideAutomatically(candidate)) _savedJpeg = null;
@@ -167,9 +179,9 @@ class PhotoEditorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // --- Editing: each returns whether something changed. --------------------
+  // --- 編集（何か変わったら true を返す） ---
 
-  /// Hides [frames], or shows them all again when all are hidden.
+  /// [frames] を隠す。すべて隠れていれば、すべて見せる。
   bool toggle(Set<RegionCandidate> frames) {
     if (!canEdit || frames.isEmpty) return false;
     _history.toggle(frames);
@@ -177,7 +189,7 @@ class PhotoEditorController extends ChangeNotifier {
     return true;
   }
 
-  /// The same for every frame of [kind], or of every kind when null.
+  /// [kind] の枠すべてに [toggle] する。null ならすべての種類が対象。
   bool toggleKind(CandidateKind? kind) => toggle({
     for (final c in candidates)
       if (kind == null || c.kind == kind) c,
@@ -199,47 +211,27 @@ class PhotoEditorController extends ChangeNotifier {
     return true;
   }
 
-  // --- Saving and sharing ----------------------------------------------------
+  // --- 保存と共有 ---
 
-  /// Renders the current masks and saves the photo as a new image. The masks
-  /// are captured when this starts; edits during the save don't change it.
+  /// 今の隠す範囲を焼き込み、新しい写真として保存する。
+  /// 範囲は呼んだ時点のものを使い、保存中の編集は反映しない。
   Future<SaveOutcome?> save() async {
     final source = _source;
     if (!canSave || source == null) return null;
     _busy = true;
     notifyListeners();
-    final RedactedJpeg jpeg;
-    try {
-      jpeg = await _processor.redact(source, List.of(regions));
-    } catch (_) {
-      if (!_disposed) {
-        _busy = false;
-        notifyListeners();
-      }
-      return SaveOutcome.processingFailed;
-    }
-    SaveResult result;
-    try {
-      result = await _saver.save(jpeg);
-    } catch (_) {
-      result = const SaveFailed(SaveFailureReason.failed);
-    }
+    final (:outcome, :jpeg) = await _savePhoto(source, List.of(regions));
     if (_disposed) return null;
     _busy = false;
-    if (result is SaveSucceeded) _savedJpeg = jpeg;
+    if (jpeg != null) _savedJpeg = jpeg;
     notifyListeners();
-    return switch (result) {
-      SaveSucceeded() => SaveOutcome.saved,
-      SaveFailed(reason: SaveFailureReason.permissionDenied) =>
-        SaveOutcome.permissionDenied,
-      SaveFailed() => SaveOutcome.failed,
-    };
+    return outcome;
   }
 
-  /// The saved photo, for [SaveOutcome.saved] listeners.
+  /// 保存した写真。[SaveOutcome.saved] を受け取った側が使う。
   RedactedJpeg? get savedJpeg => _savedJpeg;
 
-  /// Shares only the saved, redacted photo. Null when nothing can be shared.
+  /// 保存した隠し済みの写真だけを共有する。共有できないときは null。
   Future<bool?> share() async {
     final jpeg = _savedJpeg;
     if (!canShare || jpeg == null) return null;
@@ -247,6 +239,9 @@ class PhotoEditorController extends ChangeNotifier {
   }
 
   Future<bool> openSaved() => _sharer.open();
+
+  /// 保存に権限が要るとき、端末の設定でアプリのページを開く。
+  Future<void> openSystemSettings() => _systemSettings.open();
 
   @override
   void dispose() {
@@ -257,7 +252,7 @@ class PhotoEditorController extends ChangeNotifier {
     _patches
       ..removeListener(notifyListeners)
       ..dispose();
-    // A capture is a temporary file; only the redacted copy may remain.
+    // 撮影した写真は一時ファイル。端末に残すのは隠した写真だけにするため消す
     if (photo.path.isNotEmpty) File(photo.path).delete().ignore();
     super.dispose();
   }

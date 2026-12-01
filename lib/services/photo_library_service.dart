@@ -6,8 +6,8 @@ enum LibraryAccess { granted, limited, denied, unknown }
 
 /// The device photo library, newest first. Only thumbnails are read for
 /// browsing; a full image is read once the user picks it.
-class PhotoLibrary {
-  PhotoLibrary({MethodChannel? channel})
+class PhotoLibraryService {
+  PhotoLibraryService({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('dev.camereon/photo_library');
 
   final MethodChannel _channel;
@@ -86,7 +86,7 @@ class PhotoLibrary {
 class LibraryPhoto extends XFile {
   LibraryPhoto(this.library, this.id) : super('', name: 'library_photo');
 
-  final PhotoLibrary library;
+  final PhotoLibraryService library;
   final String id;
 
   late final Future<Uint8List> _bytes = library.image(id);

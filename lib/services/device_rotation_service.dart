@@ -8,8 +8,8 @@ import 'package:flutter/services.dart';
 ///
 /// The screen is portrait-locked, so the camera plugin's orientation (taken
 /// from the display) is always portrait.
-class DeviceRotation extends ValueNotifier<int> {
-  DeviceRotation({MethodChannel? channel})
+class DeviceRotationService extends ValueNotifier<int> {
+  DeviceRotationService({MethodChannel? channel})
     : _channel = channel ?? const MethodChannel('dev.camereon/device_rotation'),
       super(0) {
     _channel.setMethodCallHandler((call) async {

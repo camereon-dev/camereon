@@ -3,8 +3,9 @@ import 'dart:io';
 
 import 'package:camereon/core/detection/address_detection_mode.dart';
 import 'package:camereon/core/detection/region_detector.dart';
-import 'package:camereon/features/settings/app_settings.dart';
-import 'package:camereon/features/settings/settings_store.dart';
+import 'package:camereon/core/settings/app_settings.dart';
+import 'package:camereon/repositories/settings_repository.dart';
+import 'package:camereon/services/settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -25,7 +26,7 @@ void main() {
       CandidateKind.phone,
       CandidateKind.face,
     });
-    expect(settings.resolution.preset.name, 'veryHigh');
+    expect(settings.resolution, CameraResolution.fullHd);
     expect(settings.showGrid, isFalse);
   });
 
@@ -118,7 +119,7 @@ void main() {
     'the controller applies changes at once and saves them in order',
     () async {
       final memory = MemorySettingsStore();
-      final controller = SettingsController(memory);
+      final controller = SettingsRepository(memory);
       addTearDown(controller.dispose);
       var notified = 0;
       controller.addListener(() => notified++);
@@ -139,7 +140,7 @@ void main() {
       expect(memory.saves, 2);
       expect(memory.saved, controller.value);
 
-      final reloaded = SettingsController(memory);
+      final reloaded = SettingsRepository(memory);
       addTearDown(reloaded.dispose);
       await reloaded.load();
       expect(reloaded.value, controller.value);
@@ -147,7 +148,7 @@ void main() {
   );
 
   test('a failed save keeps the change for this run', () async {
-    final controller = SettingsController(
+    final controller = SettingsRepository(
       FileSettingsStore(
         directory: () async => throw const FileSystemException('read-only'),
       ),

@@ -127,6 +127,73 @@ void main() {
     expect(session.candidates, [seeded]);
   });
 
+  test(
+    'an interrupted face call finishes natively before it can be retried',
+    () async {
+      final faces = _PendingFaces();
+      final session = DetectionSession(
+        faceDetector: faces,
+        textDetector: Texts(),
+        onFound: (_) => fail('the late result must be dropped'),
+      );
+      addTearDown(session.dispose);
+      session.start(photo, active: true);
+      await pumpEventQueue();
+      session.pause();
+      expect(session.incomplete, isTrue);
+      expect(session.canRetry, isFalse);
+      session.retry(photo);
+      expect(faces.calls, 1);
+
+      faces.pending.complete([
+        FaceCandidate('late', box(const Rect.fromLTRB(10, 10, 50, 50))),
+      ]);
+      await pumpEventQueue();
+      expect(session.candidates, isEmpty);
+      expect(session.canRetry, isTrue);
+    },
+  );
+
+  test('a retried face call that succeeds completes the scan', () async {
+    final faces = _PendingFaces();
+    final found = <RegionCandidate>[];
+    final session = DetectionSession(
+      faceDetector: faces,
+      textDetector: Texts(),
+      onFound: found.add,
+    );
+    addTearDown(session.dispose);
+    session.start(photo, active: false);
+    expect(session.incomplete, isTrue);
+    session.start(photo, active: true);
+    faces.pending.completeError(StateError('native failure'));
+    await pumpEventQueue();
+    expect(session.canRetry, isTrue);
+
+    faces.pending = Completer();
+    session.retry(photo);
+    expect(session.scanning, isTrue);
+    faces.pending.complete([
+      FaceCandidate('a', box(const Rect.fromLTRB(10, 10, 50, 50))),
+    ]);
+    await pumpEventQueue();
+    expect(session.incomplete, isFalse);
+    expect(found.map((c) => c.kind), [CandidateKind.face]);
+  });
+
+  test('a native error after dispose is ignored', () async {
+    final faces = _PendingFaces();
+    final session = DetectionSession(
+      faceDetector: faces,
+      textDetector: Texts(),
+      onFound: (_) {},
+    );
+    session.start(photo, active: true);
+    session.dispose();
+    faces.pending.completeError(StateError('native failure'));
+    await pumpEventQueue();
+  });
+
   test('cancelling drops a late text result', () async {
     final pending = Completer<RegionDetection>();
     final session = DetectionSession(
@@ -150,6 +217,16 @@ void main() {
     await pumpEventQueue();
     expect(session.candidates, isEmpty);
   });
+}
+
+class _PendingFaces implements PhotoFaceDetector {
+  Completer<List<FaceCandidate>> pending = Completer();
+  int calls = 0;
+  @override
+  Future<List<FaceCandidate>> detect(SourcePhoto source) {
+    calls++;
+    return pending.future;
+  }
 }
 
 class _Pending implements RegionDetector {

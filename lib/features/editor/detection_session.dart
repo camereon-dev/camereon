@@ -7,33 +7,35 @@ import '../../core/detection/region_detector.dart';
 import '../../core/photo/analysis_pixels.dart';
 import '../../core/photo/hide_region.dart';
 import '../../core/photo/photo_images.dart';
-import 'face_detection_controller.dart';
 
-/// Kinds the text (OCR) detector may contribute to the editor.
+/// 文字の検出（OCR）が編集画面に出せる種類。
 const textKinds = {CandidateKind.address, CandidateKind.phone};
 
-/// Runs face and text detection for one photo and collects their frames.
-///
-/// Both start together. A frame found again by a retry is ignored, so a frame
-/// the user revealed is never put back. [onFound] is called once for every
-/// new frame, before listeners are notified.
+/// 顔の検出の状態。[interrupted]（裏に回った・編集画面を閉じた）と [failed] はやり直せる。
+enum _Faces { idle, detecting, done, failed, interrupted }
+
+/// 1枚の写真で顔と文字の検出を同時に走らせ、見つけた枠を集める。
+/// やり直しで同じ枠が見つかっても無視し、利用者が見せた枠を隠し直さない。
 class DetectionSession extends ChangeNotifier {
   DetectionSession({
-    required PhotoFaceDetector faceDetector,
-    required RegionDetector textDetector,
+    required this._faceDetector,
+    required this._textDetector,
     required this.onFound,
-  }) : _faces = FaceDetectionController(faceDetector),
-       _text = textDetector {
-    _faces.addListener(_facesChanged);
-  }
+  });
 
-  final FaceDetectionController _faces;
-  final RegionDetector _text;
+  final PhotoFaceDetector _faceDetector;
+  final RegionDetector _textDetector;
+
+  /// 新しい枠ごとに1回、リスナーへの通知より先に呼ぶ。
   final ValueChanged<RegionCandidate> onFound;
 
   final Map<String, RegionCandidate> _faceFrames = {};
   final List<RegionCandidate> _textFrames = [];
   final Map<CandidateKind, Set<HideRegion>> _seenText = {};
+  var _faces = _Faces.idle;
+  // 取り消した顔の検出もネイティブ側では動き続けるので、終わるまで次を始めない
+  bool _faceCallRunning = false;
+  int _faceEpoch = 0;
   bool _textRunning = false;
   bool _textFailed = false;
   bool _truncated = false;
@@ -42,27 +44,28 @@ class DetectionSession extends ChangeNotifier {
   int _epoch = 0;
   bool _disposed = false;
 
-  /// Faces first, then text frames in the order found.
+  /// 顔の枠が先、そのあとに文字の枠を見つけた順に並べる。
   List<RegionCandidate> get candidates => [
     ..._faceFrames.values,
     ..._textFrames,
   ];
 
-  bool get scanning =>
-      _textRunning || _faces.status == FaceDetectionStatus.detecting;
+  bool get scanning => _textRunning || _faces == _Faces.detecting;
 
-  /// A detector failed or was interrupted; some frames may be missing.
+  /// 検出が失敗か中断した。見つかっていない枠があるかもしれない。
   bool get incomplete =>
-      _textFailed ||
-      _faces.status == FaceDetectionStatus.failed ||
-      _faces.status == FaceDetectionStatus.cancelled;
+      _textFailed || _faces == _Faces.failed || _faces == _Faces.interrupted;
 
-  bool get canRetry => !scanning && (_textFailed || _faces.canRetry);
+  bool get canRetry => !scanning && (_textFailed || _canRetryFaces);
 
-  /// The text detector stopped at its limit; not every frame is shown.
+  bool get _canRetryFaces =>
+      !_faceCallRunning &&
+      (_faces == _Faces.failed || _faces == _Faces.interrupted);
+
+  /// 文字の検出が上限で止まり、すべての枠は出ていない。
   bool get truncated => _truncated;
 
-  /// Frames known before detection (the sample), treated as already found.
+  /// 検出の前から分かっている枠（サンプル写真）を、見つけ済みとして入れる。
   void seed(Iterable<RegionCandidate> initial) {
     for (final candidate in initial) {
       if (!textKinds.contains(candidate.kind)) continue;
@@ -71,55 +74,81 @@ class DetectionSession extends ChangeNotifier {
     }
   }
 
-  /// Starts both detectors once. While the app is in the background ([active]
-  /// false) the start waits; call again when it returns.
+  /// 両方の検出を1回だけ始める。
+  /// 裏にいる間（[active] が false）は始めないので、戻ったらもう一度呼ぶ。
   void start(SourcePhoto photo, {required bool active}) {
     if (_started || _disposed) return;
     if (!active) {
-      _faces.markDeferred();
+      if (_faces == _Faces.idle) {
+        _faces = _Faces.interrupted;
+        notifyListeners();
+      }
       return;
     }
     _started = true;
     _photo = photo;
-    unawaited(_faces.detect(photo));
+    unawaited(_detectFaces(photo));
     unawaited(_detectText(photo));
   }
 
-  /// Runs again whatever failed or was interrupted.
+  /// 失敗・中断した検出だけをやり直す。
   void retry(SourcePhoto photo) {
     if (!canRetry) return;
     _photo = photo;
-    if (_faces.canRetry) unawaited(_faces.detect(photo));
+    if (_canRetryFaces) unawaited(_detectFaces(photo));
     unawaited(_detectText(photo));
   }
 
-  /// Face detection stops (it can be retried); late text results are dropped.
+  /// 顔の検出を止め（やり直せる）、遅れて届く文字の結果は捨てる。
   void cancel() {
-    _faces.cancel();
+    _interruptFaces();
     _epoch++;
   }
 
-  /// Face detection cannot run in the background; it is retried on return.
-  void pause() => _faces.cancel();
+  /// 顔の検出は裏では動かせないので止め、戻ったらやり直す。
+  void pause() => _interruptFaces();
 
-  void _facesChanged() {
-    if (_disposed) return;
-    for (final face in _faces.candidates) {
-      _faceFrames.putIfAbsent(face.id, () {
-        final frame = RegionCandidate(
-          kind: CandidateKind.face,
-          region: face.region,
-        );
-        onFound(frame);
-        return frame;
-      });
-    }
+  void _interruptFaces() {
+    if (_disposed || _faces != _Faces.detecting) return;
+    _faceEpoch++;
+    _faces = _Faces.interrupted;
     _releasePixelsWhenIdle();
     notifyListeners();
   }
 
-  /// Both detectors share one decoded copy of the photo; free it once
-  /// neither needs it. A retry decodes again.
+  Future<void> _detectFaces(SourcePhoto photo) async {
+    if (_disposed || _faceCallRunning) return;
+    final epoch = ++_faceEpoch;
+    _faceCallRunning = true;
+    _faces = _Faces.detecting;
+    notifyListeners();
+    try {
+      final found = await _faceDetector.detect(photo);
+      if (_disposed || epoch != _faceEpoch) return;
+      for (final face in found) {
+        _faceFrames.putIfAbsent(face.id, () {
+          final frame = RegionCandidate(
+            kind: CandidateKind.face,
+            region: face.region,
+          );
+          onFound(frame);
+          return frame;
+        });
+      }
+      _faces = _Faces.done;
+    } catch (_) {
+      if (_disposed || epoch != _faceEpoch) return;
+      _faces = _Faces.failed;
+    } finally {
+      _faceCallRunning = false;
+      if (!_disposed) {
+        _releasePixelsWhenIdle();
+        notifyListeners();
+      }
+    }
+  }
+
+  /// 両方の検出で共有する画素を、どちらも使い終えたら手放す。やり直すとデコードし直す。
   void _releasePixelsWhenIdle() {
     final photo = _photo;
     if (photo != null && !scanning) releaseAnalysisPixels(photo);
@@ -132,7 +161,7 @@ class DetectionSession extends ChangeNotifier {
     _textFailed = false;
     notifyListeners();
     try {
-      final result = await _text.detect(photo);
+      final result = await _textDetector.detect(photo);
       if (_disposed || epoch != _epoch) return;
       for (final candidate in result.candidates) {
         if (!textKinds.contains(candidate.kind)) continue;
@@ -170,8 +199,7 @@ class DetectionSession extends ChangeNotifier {
     _epoch++;
     final photo = _photo;
     if (photo != null) releaseAnalysisPixels(photo);
-    _faces.removeListener(_facesChanged);
-    _faces.dispose();
+    _faceEpoch++;
     super.dispose();
   }
 }

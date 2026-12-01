@@ -1,24 +1,14 @@
-import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 
-import '../../core/detection/address_detection_mode.dart';
-import '../../core/detection/region_detector.dart';
+import '../detection/address_detection_mode.dart';
+import '../detection/region_detector.dart';
 
-/// Kinds the settings screen offers to hide automatically, in display order.
-/// Adding a detected kind here adds its switch; it starts on for everyone.
+/// 設定画面で自動で隠すかを選べる種類（表示順）。
+/// ここに足すとスイッチが増え、全員オンから始まる。
 const autoHideChoices = [CandidateKind.phone, CandidateKind.face];
 
-/// Capture resolutions the camera screen can open with.
-enum CameraResolution {
-  hd(ResolutionPreset.high),
-  fullHd(ResolutionPreset.veryHigh),
-  uhd(ResolutionPreset.ultraHigh);
-
-  const CameraResolution(this.preset);
-
-  /// Devices without this size fall back to the closest one they support.
-  final ResolutionPreset preset;
-}
+/// カメラの撮影解像度。その大きさがない端末では、いちばん近いものを使う。
+enum CameraResolution { hd, fullHd, uhd }
 
 @immutable
 class AppSettings {
@@ -29,7 +19,7 @@ class AppSettings {
     this.addressMode = AddressDetectionMode.placeNames,
   });
 
-  /// Lenient: unknown or malformed fields keep their defaults.
+  /// 知らない項目や壊れた項目は既定値のままにする。
   factory AppSettings.fromJson(Object? json) {
     if (json is! Map) return const AppSettings();
     final autoHide = json['autoHide'];
@@ -55,16 +45,16 @@ class AppSettings {
     );
   }
 
-  /// Kinds that are still detected and framed, but start visible. Stored as
-  /// the switched-off kinds so a newly added choice starts on.
+  /// 検出して枠は出すが、最初は隠さない種類。
+  /// 新しく足した種類がオンから始まるよう、オフにした種類を持つ。
   final Set<CandidateKind> autoHideDisabled;
   final CameraResolution resolution;
   final AddressDetectionMode addressMode;
 
-  /// Rule-of-thirds lines over the camera preview.
+  /// カメラのプレビューに重ねる三分割の線。
   final bool showGrid;
 
-  /// Detected kinds the editor hides before the user sees the photo.
+  /// 利用者が写真を見る前に、編集画面が隠しておく種類。
   Set<CandidateKind> get autoHideKinds => {
     if (addressMode != AddressDetectionMode.off) CandidateKind.address,
     for (final kind in autoHideChoices)

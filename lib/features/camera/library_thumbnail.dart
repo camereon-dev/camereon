@@ -2,14 +2,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
-import '../../services/photo_library.dart';
+import '../../services/photo_library_service.dart';
 
 /// The image on the camera's library button: the newest library photo, or
 /// the photo just saved here. Only a small decoded image is kept.
 class LibraryThumbnail extends ChangeNotifier {
   LibraryThumbnail(this.library, {required this.side});
 
-  final PhotoLibrary library;
+  final PhotoLibraryService library;
 
   /// Length of the image's shorter side, in pixels.
   final int side;

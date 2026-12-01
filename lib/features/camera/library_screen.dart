@@ -3,27 +3,26 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../services/app_services.dart';
-import '../../services/photo_library.dart';
+import 'library_view_model.dart';
 
-/// What the user chose in [LibraryScreen].
+/// [LibraryScreen] で利用者が選んだもの。
 sealed class LibraryChoice {
   const LibraryChoice();
 }
 
-/// A photo from the grid, with the thumbnail already on screen if loaded.
+/// 一覧で選んだ写真。読み込み済みなら表示中のサムネイルも渡す。
 final class LibraryPick extends LibraryChoice {
   const LibraryPick(this.id, this.thumbnail);
   final String id;
   final Uint8List? thumbnail;
 }
 
-/// The system picker, for photos the app cannot list (limited access,
-/// cloud storage, other folders).
+/// 端末の選択画面を使う。限定アクセス・クラウド・ほかのフォルダなど、一覧に出ない写真のため。
 final class LibraryPickElsewhere extends LibraryChoice {
   const LibraryPickElsewhere();
 }
 
-/// Newest-first grid of the photo library. One tap opens the editor.
+/// 写真ライブラリを新しい順に並べた一覧。タップで編集画面を開く。
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
 
@@ -32,39 +31,25 @@ class LibraryScreen extends StatefulWidget {
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
-  static const _page = 120;
-
-  late final PhotoLibrary _library = context.read<AppServices>().library;
-
-  final _ids = <String>[];
-  bool _loading = false;
-  bool _done = false;
-  bool _failed = false;
+  late final _library = LibraryViewModel(context.read<AppServices>().library);
 
   @override
   void initState() {
     super.initState();
-    _loadMore();
+    _library.addListener(_changed);
+    _library.loadMore();
   }
 
-  Future<void> _loadMore() async {
-    if (_loading || _done) return;
-    setState(() {
-      _loading = true;
-      _failed = false;
-    });
-    try {
-      final page = await _library.recent(offset: _ids.length, limit: _page);
-      if (!mounted) return;
-      setState(() {
-        _ids.addAll(page.ids);
-        _done = page.ids.length < _page;
-      });
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
+  @override
+  void dispose() {
+    _library
+      ..removeListener(_changed)
+      ..dispose();
+    super.dispose();
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
   }
 
   void _pick(String id) {
@@ -75,6 +60,9 @@ class _LibraryScreenState extends State<LibraryScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final ids = _library.ids;
+    final loading = _library.loading;
+    final failed = _library.failed;
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
@@ -94,22 +82,22 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ],
       ),
-      body: _ids.isEmpty && (_loading || _failed || _done)
+      body: ids.isEmpty && (loading || failed || _library.done)
           ? Center(
-              child: _loading
+              child: loading
                   ? const CircularProgressIndicator(strokeWidth: 2)
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          _failed ? '写真を読み込めませんでした' : '写真がありません',
+                          failed ? '写真を読み込めませんでした' : '写真がありません',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: Colors.white70,
                           ),
                         ),
-                        if (_failed)
+                        if (failed)
                           TextButton(
-                            onPressed: _loadMore,
+                            onPressed: _library.loadMore,
                             child: const Text('再試行'),
                           ),
                       ],
@@ -131,15 +119,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     mainAxisSpacing: 2,
                     crossAxisSpacing: 2,
                   ),
-                  itemCount: _ids.length,
+                  itemCount: ids.length,
                   itemBuilder: (context, index) {
-                    if (index > _ids.length - 40 && !_loading && !_done) {
-                      // Not during build: loading calls setState.
+                    if (_library.needsMore(index)) {
+                      // 読み込みは通知で再構築を起こすので、build の最中には呼ばない
                       WidgetsBinding.instance.addPostFrameCallback(
-                        (_) => _loadMore(),
+                        (_) => _library.loadMore(),
                       );
                     }
-                    final id = _ids[index];
+                    final id = ids[index];
                     return _Thumbnail(
                       key: ValueKey(id),
                       library: _library,
@@ -166,7 +154,7 @@ class _Thumbnail extends StatefulWidget {
     required this.onTap,
   });
 
-  final PhotoLibrary library;
+  final LibraryViewModel library;
   final String id;
   final int pixels;
   final String label;
@@ -183,12 +171,9 @@ class _ThumbnailState extends State<_Thumbnail> {
   void initState() {
     super.initState();
     if (_bytes == null) {
-      widget.library
-          .thumbnail(widget.id, size: widget.pixels)
-          .then((bytes) {
-            if (mounted) setState(() => _bytes = bytes);
-          })
-          .catchError((Object _) {});
+      widget.library.thumbnail(widget.id, widget.pixels).then((bytes) {
+        if (mounted && bytes != null) setState(() => _bytes = bytes);
+      });
     }
   }
 

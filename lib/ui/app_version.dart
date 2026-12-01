@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../services/app_services.dart';
 
-/// The installed version and build number, for problem reports.
+/// 不具合の報告に使う、入っているバージョンとビルド番号。
 class AppVersion extends StatefulWidget {
   const AppVersion({super.key});
 

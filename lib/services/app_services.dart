@@ -8,25 +8,29 @@ import '../core/photo/frosted_preview.dart';
 import '../core/photo/photo_processor.dart';
 import '../core/photo/photo_saver.dart';
 import '../core/photo/photo_sharer.dart';
-import 'app_info.dart';
+import '../core/settings/app_settings.dart';
+import 'app_info_service.dart';
+import 'camera_service.dart';
+import 'device_rotation_service.dart';
 import 'face_detector.dart';
-import 'photo_library.dart';
-import 'photo_picker.dart';
+import 'photo_library_service.dart';
+import 'photo_picker_service.dart';
 import 'photo_saver.dart';
 import 'photo_sharer.dart';
-import 'system_settings.dart';
+import 'sample_photo_service.dart';
+import 'system_settings_service.dart';
 import 'text_recognizer.dart';
 
-/// Everything the screens use to reach the platform or to process photos, in
-/// one place. `main` builds the real ones and `AppScope` hands them to every
-/// screen; tests replace what they exercise.
-///
-/// The camera itself is the exception: CameraSession (features/camera) owns
-/// the camera plugin.
+/// 端末の機能と写真の処理をまとめて画面に渡す入れ物。
+/// `main` が本物を作って `AppScope` で配り、テストは使う分だけ差し替える。
 class AppServices {
   AppServices({
-    PhotoPicker? picker,
-    PhotoLibrary? library,
+    CameraSessionService Function({required CameraResolution resolution})?
+    camera,
+    DeviceRotationService Function()? rotation,
+    SamplePhotoService? sample,
+    PhotoPickerService? picker,
+    PhotoLibraryService? library,
     PhotoSaver? saver,
     PhotoSharer? sharer,
     PhotoFaceDetector? faces,
@@ -34,41 +38,52 @@ class AppServices {
     this._textDetector,
     PhotoProcessor? processor,
     FrostedPreviewer Function()? previewer,
-    SystemSettings? systemSettings,
-    AppInfo? appInfo,
-  }) : picker = picker ?? const PhotoPicker(),
-       library = library ?? PhotoLibrary(),
+    SystemSettingsService? systemSettings,
+    AppInfoService? appInfo,
+  }) : camera = camera ?? CameraSessionService.new,
+       rotation = rotation ?? DeviceRotationService.new,
+       sample = sample ?? const SamplePhotoService(),
+       picker = picker ?? const PhotoPickerService(),
+       library = library ?? PhotoLibraryService(),
        saver = saver ?? PlatformPhotoSaver(),
        sharer = sharer ?? PlatformPhotoSharer(),
        faces = faces ?? PlatformFaceDetector(),
        text = text ?? PlatformTextRecognizer(),
        processor = processor ?? FlutterPhotoProcessor(),
        previewer = previewer ?? FrostedPreviewer.new,
-       systemSettings = systemSettings ?? const SystemSettings(),
-       appInfo = appInfo ?? const AppInfo();
+       systemSettings = systemSettings ?? const SystemSettingsService(),
+       appInfo = appInfo ?? const AppInfoService();
 
-  /// The system picker, when the app may not list the library.
-  final PhotoPicker picker;
+  /// カメラ画面ごとに新しいカメラを作る。開いたカメラはそれぞれが持つ。
+  final CameraSessionService Function({required CameraResolution resolution})
+  camera;
 
-  /// Listing and reading library photos, and the library permission.
-  final PhotoLibrary library;
+  /// カメラ画面ごとに、センサーから端末の持ち方を読むものを作る。
+  final DeviceRotationService Function() rotation;
+  final SamplePhotoService sample;
+
+  /// 写真の一覧を読む権限がないときに使う、端末の写真選択画面。
+  final PhotoPickerService picker;
+
+  /// 写真ライブラリの一覧・読み込みと、その権限。
+  final PhotoLibraryService library;
   final PhotoSaver saver;
   final PhotoSharer sharer;
   final PhotoFaceDetector faces;
 
-  /// On-device OCR for addresses and phone numbers.
+  /// 住所と電話番号を探すための、端末内で動く OCR。
   final TextRecognizer text;
   final RegionDetector Function(AddressDetectionMode mode)? _textDetector;
 
-  /// Decodes photos without metadata, and burns the hidden areas into them.
+  /// メタデータを除いて写真をデコードし、隠す範囲を焼き込む。
   final PhotoProcessor processor;
 
-  /// A new frosted preview for each photo; it holds that photo's pixels.
+  /// 写真ごとに新しいすりガラスのプレビューを作る。それぞれがその写真の画素を持つ。
   final FrostedPreviewer Function() previewer;
-  final SystemSettings systemSettings;
-  final AppInfo appInfo;
+  final SystemSettingsService systemSettings;
+  final AppInfoService appInfo;
 
-  /// Finds addresses and numbers in one photo with [text].
+  /// [text] を使って、1枚の写真から住所と電話番号を探す。
   RegionDetector textDetector(AddressDetectionMode mode) =>
       _textDetector?.call(mode) ??
       JapaneseAddressDetector(recognizer: text, addressMode: mode);

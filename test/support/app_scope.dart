@@ -1,5 +1,6 @@
 import 'package:camereon/app.dart';
-import 'package:camereon/features/settings/settings_store.dart';
+import 'package:camereon/repositories/settings_repository.dart';
+import 'package:camereon/services/settings_store.dart';
 import 'package:camereon/services/app_services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -8,15 +9,15 @@ import 'package:flutter/widgets.dart';
 Widget withServices(
   Widget child, {
   AppServices? services,
-  SettingsController? settings,
+  SettingsRepository? settings,
 }) => AppScope(
   services: services ?? AppServices(),
-  settings: settings ?? SettingsController(MemorySettingsStore()),
+  settings: settings ?? SettingsRepository(MemorySettingsStore()),
   child: child,
 );
 
 /// The whole app, as `main` builds it, with in-memory settings.
-CamereonApp testApp([SettingsController? settings]) => CamereonApp(
+CamereonApp testApp([SettingsRepository? settings]) => CamereonApp(
   services: AppServices(),
-  settings: settings ?? SettingsController(MemorySettingsStore()),
+  settings: settings ?? SettingsRepository(MemorySettingsStore()),
 );

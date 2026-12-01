@@ -1,4 +1,4 @@
-import 'package:camereon/services/device_rotation.dart';
+import 'package:camereon/services/device_rotation_service.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,7 +21,7 @@ void main() {
     'capture follows the natural orientation, icons follow the screen',
     () async {
       messenger.setMockMethodCallHandler(channel, (_) async => null);
-      final rotation = DeviceRotation(channel: channel);
+      final rotation = DeviceRotationService(channel: channel);
       expect(rotation.captureOrientation, DeviceOrientation.portraitUp);
       // Phone turned so its left side is up.
       await send({'capture': 270, 'ui': 270});
@@ -46,7 +46,7 @@ void main() {
   );
 
   test('an unavailable sensor leaves the camera upright', () async {
-    final rotation = DeviceRotation(channel: channel);
+    final rotation = DeviceRotationService(channel: channel);
     await Future<void>.delayed(Duration.zero);
     expect(rotation.captureOrientation, DeviceOrientation.portraitUp);
     rotation.dispose();

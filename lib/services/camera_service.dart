@@ -4,9 +4,15 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../settings/app_settings.dart';
+import '../core/settings/app_settings.dart';
 
-/// Why the camera could not open.
+const _presets = {
+  CameraResolution.hd: ResolutionPreset.high,
+  CameraResolution.fullHd: ResolutionPreset.veryHigh,
+  CameraResolution.uhd: ResolutionPreset.ultraHigh,
+};
+
+/// カメラを開けなかった理由。
 enum CameraIssue {
   permissionDenied,
   permissionSettingsRequired,
@@ -15,13 +21,10 @@ enum CameraIssue {
   failed,
 }
 
-/// The live camera: which lens, opening and closing it, and taking a picture.
-///
-/// Opening and closing a camera fail if they overlap, so they run one after
-/// another; each open or close starts a new session and the results of older
-/// ones are dropped. All use of the camera plugin is here.
-class CameraSession extends ChangeNotifier {
-  CameraSession({required this._resolution});
+/// カメラの開け閉め・レンズの切り替え・撮影。camera プラグインはここでだけ使う。
+/// 開け閉めが重なると失敗するので順に動かし、古い要求の結果は捨てる。
+class CameraSessionService extends ChangeNotifier {
+  CameraSessionService({required this._resolution});
 
   List<CameraDescription> _cameras = const [];
   CameraDescription? _selected;
@@ -33,26 +36,26 @@ class CameraSession extends ChangeNotifier {
   bool _closed = false;
   bool _disposed = false;
 
-  /// The open camera, or null while closed, opening or failed.
+  /// 開いたカメラ。閉じている・開く途中・失敗のときは null。
   CameraController? get controller => _controller;
   CameraIssue? get issue => _issue;
 
-  /// Closed on purpose (in the background or while editing), not failed.
+  /// 失敗ではなく、裏に回ったときや編集中にわざと閉じている。
   bool get closed => _closed;
 
-  /// There is a lens facing the other way to switch to.
+  /// 反対向きのレンズがあり、切り替えられる。
   bool get canSwitch =>
       _cameras.map((camera) => camera.lensDirection).toSet().length > 1;
 
-  /// Uses [resolution] from the next open. Returns whether it changed.
+  /// 次に開くときから [resolution] を使う。変わったら true を返す。
   bool setResolution(CameraResolution resolution) {
     if (resolution == _resolution) return false;
     _resolution = resolution;
     return true;
   }
 
-  /// Opens the camera, closing any open one first. Completes once this open
-  /// has finished or failed, with whether it is still the latest request.
+  /// 開いているカメラを閉じてから開く。
+  /// 開き終わるか失敗したら、これがまだ最新の要求かどうかを返す。
   Future<bool> open() {
     final session = ++_session;
     _closed = false;
@@ -65,7 +68,7 @@ class CameraSession extends ChangeNotifier {
     return _task.then((_) => !_disposed && session == _session);
   }
 
-  /// Releases the camera, e.g. while the app is hidden or a photo is edited.
+  /// アプリが隠れたときや編集中に、カメラを手放す。
   void close() {
     _session++;
     _closed = true;
@@ -75,7 +78,7 @@ class CameraSession extends ChangeNotifier {
     _release(previous);
   }
 
-  /// Switches between the front and back camera.
+  /// 前と後ろのカメラを切り替える。
   void switchLens() {
     final current = _selected;
     if (current == null || !canSwitch) return;
@@ -85,9 +88,8 @@ class CameraSession extends ChangeNotifier {
     unawaited(open());
   }
 
-  /// Takes a picture with the open camera. [orientation] fixes the capture
-  /// orientation first when the platform reports how the phone is held.
-  /// Throws a [TimeoutException] if the camera stops responding.
+  /// 開いているカメラで撮る。[orientation] があれば、撮る前にその向きに固定する。
+  /// カメラが応答しなくなったら [TimeoutException] を投げる。
   Future<XFile> takePicture({DeviceOrientation? orientation}) async {
     final controller = _controller;
     if (controller == null) throw StateError('Camera is not open');
@@ -98,7 +100,7 @@ class CameraSession extends ChangeNotifier {
         debugPrint('camera: could not set capture orientation: $e');
       }
     }
-    // The shutter must never stay disabled because the camera hung.
+    // カメラが固まってもシャッターが押せないままにならないよう、時間を区切る
     return controller.takePicture().timeout(const Duration(seconds: 10));
   }
 
@@ -126,7 +128,7 @@ class CameraSession extends ChangeNotifier {
       );
       controller = CameraController(
         description,
-        _resolution.preset,
+        _presets[_resolution]!,
         enableAudio: false,
       );
       await controller.initialize();
@@ -141,7 +143,7 @@ class CameraSession extends ChangeNotifier {
       try {
         await controller?.dispose();
       } catch (_) {
-        // A camera that failed to open may also fail to close; nothing shows.
+        // 開けなかったカメラは閉じるのにも失敗しうるが、利用者に見せることはない
       }
       if (session != _session) return;
       _issue = switch (e) {
