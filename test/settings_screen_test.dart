@@ -8,6 +8,8 @@ import 'package:camereon/features/settings/settings_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app_scope.dart';
+
 class _FailingStore extends MemorySettingsStore {
   _FailingStore(super.saved);
   bool fail = true;
@@ -29,7 +31,10 @@ void main() {
     addTearDown(settings.dispose);
     await settings.load();
     await tester.pumpWidget(
-      MaterialApp(home: SettingsScreen(settings: settings)),
+      withServices(
+        const MaterialApp(home: SettingsScreen()),
+        settings: settings,
+      ),
     );
   }
 
@@ -107,7 +112,10 @@ void main() {
     addTearDown(settings.dispose);
     await settings.load();
     await tester.pumpWidget(
-      MaterialApp(home: SettingsScreen(settings: settings)),
+      withServices(
+        const MaterialApp(home: SettingsScreen()),
+        settings: settings,
+      ),
     );
 
     await tester.tap(find.byKey(const ValueKey('auto-hide-face')));

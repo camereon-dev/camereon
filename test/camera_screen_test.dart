@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:ui';
 
 import 'package:camera_platform_interface/camera_platform_interface.dart';
-import 'package:camereon/app.dart';
 import 'package:camereon/features/editor/photo_editor_screen.dart';
 import 'package:camereon/core/detection/place_name_dictionary.dart';
 import 'package:camereon/core/detection/region_detector.dart';
@@ -14,6 +13,8 @@ import 'package:camereon/features/settings/settings_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_scope.dart';
 
 const _back = CameraDescription(
   name: 'back',
@@ -142,7 +143,7 @@ void main() {
           calls++;
           return null;
         });
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     expect(find.text('写真を選ぶ'), findsNothing);
     await tester.tap(find.byTooltip('写真を選んで編集'));
@@ -157,7 +158,7 @@ void main() {
     useCamera(FakeCameraPlatform());
     addTearDown(camera.orientationChanges.close);
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
 
     expect(camera.opened, ['back']);
@@ -182,7 +183,7 @@ void main() {
     useCamera(FakeCameraPlatform());
     addTearDown(camera.orientationChanges.close);
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     // The plugin's display-based orientation stays portrait on a locked screen.
     camera.orientationChanges.add(
@@ -211,7 +212,7 @@ void main() {
 
   testWidgets('向きが届かない端末（iOS）では撮影向きを固定しない', (tester) async {
     useCamera(FakeCameraPlatform());
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('撮影する'));
     await tester.pump();
@@ -227,7 +228,7 @@ void main() {
   testWidgets('撮影するとすぐ編集画面へ進み、撮り直しでカメラへ戻る', (tester) async {
     useCamera(FakeCameraPlatform());
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     await tester.tap(find.bySemanticsLabel('撮影する'));
     await tester.pump();
@@ -260,7 +261,7 @@ void main() {
   testWidgets('前面と背面のカメラを切り替えられる', (tester) async {
     useCamera(FakeCameraPlatform());
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('カメラを切り替える'));
     await tester.pumpAndSettle();
@@ -280,7 +281,7 @@ void main() {
     final settings = settingsWith(
       const AppSettings(resolution: CameraResolution.uhd),
     );
-    await tester.pumpWidget(CamereonApp(settings: settings));
+    await tester.pumpWidget(testApp(settings));
     await tester.pumpAndSettle();
     expect(camera.presets, [ResolutionPreset.ultraHigh]);
 
@@ -301,7 +302,7 @@ void main() {
   testWidgets('グリッドと自動で隠す種類は開き直さずに反映する', (tester) async {
     useCamera(FakeCameraPlatform());
     final settings = settingsWith(const AppSettings());
-    await tester.pumpWidget(CamereonApp(settings: settings));
+    await tester.pumpWidget(testApp(settings));
     await tester.pumpAndSettle();
     expect(camera.presets, [ResolutionPreset.veryHigh]);
     expect(find.byKey(const ValueKey('camera-grid')), findsNothing);
@@ -342,7 +343,7 @@ void main() {
       ),
     );
     final settings = settingsWith(const AppSettings());
-    await tester.pumpWidget(CamereonApp(settings: settings));
+    await tester.pumpWidget(testApp(settings));
     await tester.pumpAndSettle();
     expect(camera.presets, hasLength(1));
 
@@ -368,7 +369,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
 
     expect(find.text('カメラの使用が許可されていません'), findsOneWidget);
@@ -385,7 +386,7 @@ void main() {
   testWidgets('カメラがない端末では撮影できないことを表示する', (tester) async {
     useCamera(FakeCameraPlatform(cameras: const []));
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
 
     expect(find.text('カメラが見つかりません'), findsOneWidget);
@@ -397,7 +398,7 @@ void main() {
         error: CameraException('CameraAccessDeniedWithoutPrompt', 'denied'),
       ),
     );
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     expect(find.text('カメラの使用が許可されていません'), findsOneWidget);
     expect(find.text('設定を開く'), findsOneWidget);
@@ -424,7 +425,7 @@ void main() {
         error: CameraException('CameraAccessRestricted', 'restricted'),
       ),
     );
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     expect(find.text('カメラの利用が制限されています'), findsOneWidget);
     expect(find.text('許可する'), findsNothing);
@@ -459,7 +460,7 @@ void main() {
               : null,
         ),
       );
-      await tester.pumpWidget(const CamereonApp());
+      await tester.pumpWidget(testApp());
       await tester.pumpAndSettle();
       expect(find.text('サンプルで試す'), findsNothing);
       await openSample(tester);
@@ -520,7 +521,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
 
     expect(find.text('許可する'), findsOneWidget);
@@ -540,7 +541,7 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     useCamera(FakeCameraPlatform());
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
 
     final preview = tester.getRect(find.byKey(const ValueKey('preview-0')));
@@ -586,7 +587,7 @@ void main() {
       expect(finder, findsWidgets);
     }
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('library-thumbnail')), findsNothing);
 
@@ -649,7 +650,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(library, null));
     useCamera(FakeCameraPlatform());
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     for (var i = 0; i < 50; i++) {
       if (find
           .byKey(const ValueKey('library-thumbnail'))
@@ -719,7 +720,7 @@ void main() {
     addTearDown(() => messenger.setMockMethodCallHandler(library, null));
     useCamera(FakeCameraPlatform());
 
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(testApp());
     for (var i = 0; i < 50; i++) {
       if (find
           .byKey(const ValueKey('library-thumbnail'))

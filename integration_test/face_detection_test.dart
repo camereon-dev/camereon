@@ -21,6 +21,8 @@ import 'package:path_provider/path_provider.dart';
 
 import 'editor_support.dart';
 
+import 'package:camereon/services/app_services.dart';
+
 class ObservedDetector implements PhotoFaceDetector {
   final completed = Completer<List<FaceCandidate>>();
   SourcePhoto? photo;
@@ -81,14 +83,15 @@ void main() {
       final saver = ObservedSaver();
       // No earlier detector call: the first ML Kit invocation comes from the editor.
       await tester.pumpWidget(
-        MaterialApp(
-          home: PhotoEditorScreen(
-            photo: XFile.fromData(bytes),
-            faceDetector: observed,
-            saver: saver,
-            // The face starts shown, so taps hide and show it again.
-            autoHideKinds: const {},
+        withServices(
+          MaterialApp(
+            home: PhotoEditorScreen(
+              photo: XFile.fromData(bytes),
+              // The face starts shown, so taps hide and show it again.
+              autoHideKinds: const {},
+            ),
           ),
+          AppServices(faces: observed, saver: saver),
         ),
       );
       await tester.pumpAndSettle();

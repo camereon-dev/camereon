@@ -19,6 +19,9 @@ import 'package:path_provider/path_provider.dart';
 import '../test/support/photo_fixtures.dart';
 import 'editor_support.dart';
 
+import 'package:camereon/services/app_services.dart';
+import 'package:camereon/features/settings/settings_store.dart';
+
 class RecordingSaver implements PhotoSaver {
   final delegate = PlatformPhotoSaver();
   RedactedJpeg? saved;
@@ -44,7 +47,12 @@ void main() {
     final camera = CameraPlatform.instance;
     CameraPlatform.instance = _UnavailableCamera();
     addTearDown(() => CameraPlatform.instance = camera);
-    await tester.pumpWidget(const CamereonApp());
+    await tester.pumpWidget(
+      CamereonApp(
+        services: AppServices(),
+        settings: SettingsController(MemorySettingsStore()),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('カメラが見つかりません'), findsOneWidget);
     await tester.tap(find.byTooltip('設定'));
@@ -105,24 +113,28 @@ void main() {
         expect((decoded.width, decoded.height), (32, 48));
         final saver = RecordingSaver();
         await tester.pumpWidget(
-          MaterialApp(
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => PhotoEditorScreen(
-                        photo: XFile(file.path),
-                        saver: saver,
-                        addressDetector: CoordinateFixtureDetector(),
-                        // Frames start shown, so a tap hides them.
-                        autoHideKinds: const {},
+          withServices(
+            MaterialApp(
+              home: Builder(
+                builder: (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => PhotoEditorScreen(
+                          photo: XFile(file.path),
+                          // Frames start shown, so a tap hides them.
+                          autoHideKinds: const {},
+                        ),
                       ),
                     ),
+                    child: const Text('テスト写真を開く'),
                   ),
-                  child: const Text('テスト写真を開く'),
                 ),
               ),
+            ),
+            AppServices(
+              saver: saver,
+              textDetector: (_) => CoordinateFixtureDetector(),
             ),
           ),
         );

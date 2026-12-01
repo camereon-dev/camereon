@@ -1,32 +1,66 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'features/camera/camera_screen.dart';
 import 'features/settings/settings_store.dart';
 import 'services/app_services.dart';
 
 class CamereonApp extends StatelessWidget {
-  const CamereonApp({super.key, this.settings, this.services});
+  const CamereonApp({
+    super.key,
+    required this.services,
+    required this.settings,
+  });
 
-  final SettingsController? settings;
-
-  /// The platform; tests pass fakes. Defaults to the real platform.
-  final AppServices? services;
+  final AppServices services;
+  final SettingsController settings;
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'camereon',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF235C43),
-          brightness: Brightness.dark,
+    return AppScope(
+      services: services,
+      settings: settings,
+      child: MaterialApp(
+        title: 'camereon',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF235C43),
+            brightness: Brightness.dark,
+          ),
+          scaffoldBackgroundColor: Colors.black,
         ),
-        scaffoldBackgroundColor: Colors.black,
+        // 起動したらすぐ撮影できるよう、最初の画面をカメラにする
+        home: const CameraScreen(),
       ),
-      // 起動したらすぐ撮影できるよう、最初の画面をカメラにする
-      home: CameraScreen(settings: settings, services: services),
     );
   }
+}
+
+/// 端末の機能（[AppServices]）と設定（[SettingsController]）を、この下の
+/// すべての画面に配る。
+///
+/// 画面は `context.read<AppServices>()` で最初に1回だけ取り出し、
+/// コントローラーには引数で渡す。テストは偽物を入れた [AppServices] で包む。
+class AppScope extends StatelessWidget {
+  const AppScope({
+    super.key,
+    required this.services,
+    required this.settings,
+    required this.child,
+  });
+
+  final AppServices services;
+  final SettingsController settings;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MultiProvider(
+    providers: [
+      Provider<AppServices>.value(value: services),
+      ChangeNotifierProvider<SettingsController>.value(value: settings),
+    ],
+    child: child,
+  );
 }

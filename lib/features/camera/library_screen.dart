@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:provider/provider.dart';
 
+import '../../services/app_services.dart';
 import '../../services/photo_library.dart';
 
 /// What the user chose in [LibraryScreen].
@@ -23,9 +25,7 @@ final class LibraryPickElsewhere extends LibraryChoice {
 
 /// Newest-first grid of the photo library. One tap opens the editor.
 class LibraryScreen extends StatefulWidget {
-  const LibraryScreen({super.key, required this.library});
-
-  final PhotoLibrary library;
+  const LibraryScreen({super.key});
 
   @override
   State<LibraryScreen> createState() => _LibraryScreenState();
@@ -33,6 +33,8 @@ class LibraryScreen extends StatefulWidget {
 
 class _LibraryScreenState extends State<LibraryScreen> {
   static const _page = 120;
+
+  late final PhotoLibrary _library = context.read<AppServices>().library;
 
   final _ids = <String>[];
   bool _loading = false;
@@ -52,10 +54,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
       _failed = false;
     });
     try {
-      final page = await widget.library.recent(
-        offset: _ids.length,
-        limit: _page,
-      );
+      final page = await _library.recent(offset: _ids.length, limit: _page);
       if (!mounted) return;
       setState(() {
         _ids.addAll(page.ids);
@@ -70,8 +69,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
 
   void _pick(String id) {
     HapticFeedback.selectionClick();
-    Navigator.of(context)
-        .pop(LibraryPick(id, widget.library.cachedThumbnail(id)));
+    Navigator.of(context).pop(LibraryPick(id, _library.cachedThumbnail(id)));
   }
 
   @override
@@ -144,7 +142,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     final id = _ids[index];
                     return _Thumbnail(
                       key: ValueKey(id),
-                      library: widget.library,
+                      library: _library,
                       id: id,
                       pixels: pixels,
                       label: '写真 ${index + 1}',

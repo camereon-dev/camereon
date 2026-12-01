@@ -16,6 +16,9 @@ import 'package:camereon/features/settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:camereon/services/app_services.dart';
+
+import 'app_scope.dart';
 
 class NoRegions implements RegionDetector {
   @override
@@ -136,6 +139,23 @@ RegionCandidate candidate(CandidateKind kind, Rect r) =>
     RegionCandidate(kind: kind, region: region(r));
 CandidateOverlay overlay(WidgetTester tester) =>
     tester.widget<CandidateOverlay>(find.byType(CandidateOverlay));
+
+/// Fakes for everything the editor reaches; nothing touches the platform.
+AppServices editorServices(
+  PhotoProcessor processor, {
+  PhotoSaver? saver,
+  PhotoFaceDetector? faces,
+  PhotoSharer? sharer,
+  RegionDetector? addresses,
+}) => AppServices(
+  processor: processor,
+  saver: saver ?? FakeSaver(),
+  faces: faces ?? NoFaces(),
+  sharer: sharer ?? FakeSharer(),
+  textDetector: (_) => addresses ?? NoRegions(),
+  previewer: FrostedPreviewer.none,
+);
+
 Future<void> open(
   WidgetTester tester,
   FakeProcessor processor,
@@ -148,17 +168,20 @@ Future<void> open(
   Set<CandidateKind>? autoHideKinds,
 }) async {
   await tester.pumpWidget(
-    MaterialApp(
-      home: PhotoEditorScreen(
-        photo: XFile.fromData(processor.source.bytes),
-        processor: processor,
+    withServices(
+      MaterialApp(
+        home: PhotoEditorScreen(
+          photo: XFile.fromData(processor.source.bytes),
+          initialCandidates: initialCandidates,
+          autoHideKinds: autoHideKinds ?? const AppSettings().autoHideKinds,
+        ),
+      ),
+      services: editorServices(
+        processor,
         saver: saver,
-        faceDetector: faces ?? NoFaces(),
-        previewer: const FrostedPreviewer.none(),
-        initialCandidates: initialCandidates,
-        addressDetector: addresses ?? NoRegions(),
-        autoHideKinds: autoHideKinds ?? const AppSettings().autoHideKinds,
-        sharer: sharer ?? FakeSharer(),
+        faces: faces,
+        sharer: sharer,
+        addresses: addresses,
       ),
     ),
   );

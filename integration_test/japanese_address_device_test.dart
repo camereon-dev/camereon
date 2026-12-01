@@ -14,6 +14,8 @@ import 'package:integration_test/integration_test.dart';
 
 import 'editor_support.dart';
 
+import 'package:camereon/services/app_services.dart';
+
 class RecordingSaver implements PhotoSaver {
   RedactedJpeg? saved;
   @override
@@ -63,8 +65,9 @@ void main() {
     final bytes = data!.buffer.asUint8List();
     final saver = RecordingSaver();
     await tester.pumpWidget(
-      MaterialApp(
-        home: PhotoEditorScreen(photo: XFile.fromData(bytes), saver: saver),
+      withServices(
+        MaterialApp(home: PhotoEditorScreen(photo: XFile.fromData(bytes))),
+        AppServices(saver: saver),
       ),
     );
     for (var i = 0; i < 150; i++) {

@@ -19,7 +19,19 @@ lib/
 
 ## 外部とのやり取り
 
-MethodChannel を使う端末の機能は `AppServices` にまとまっている。`main()` が実機用を作り、`CamereonApp` → `CameraScreen` → 各画面へ渡す。テストは必要なものだけ偽物に差し替える。
+端末の機能（OCR・顔検出・保存・共有・写真一覧など）と写真の加工は `AppServices` にまとまっている。`main()` が実機用の `AppServices` と設定（`SettingsController`）を1回だけ作り、`AppScope`（`lib/app.dart`）が [provider](https://pub.dev/packages/provider) で全画面に配る。
+
+```dart
+// 画面: 最初に1回だけ取り出す
+late final _services = context.read<AppServices>();
+// コントローラー: 引数で受け取る（provider も BuildContext も使わない）
+PhotoEditorController(saver: _services.saver, ...)
+```
+
+- 画面は `context.read` で取り出し、コントローラーには引数で渡す。コントローラー・`core/`・`services/` は provider を使わない（`test/architecture_test.dart` が検査する）。
+- 写真ごとに状態を持つもの（すりガラスの表示）は、`AppServices.previewer()` で写真ごとに作る。住所・番号の検出器は、設定の住所モードに合わせて `AppServices.textDetector(mode)` で作る。
+- 編集画面が使う設定（自動で隠す種類・住所モード）は、カメラ画面が開くときの値を引数で渡す。編集画面は設定の機能（`features/settings`）に依存しない。
+- テストは `test/support/app_scope.dart` の `withServices` で画面を包み、必要なものだけ偽物にした `AppServices` を渡す。
 
 まだ `AppServices` を通っていないもの（既知の改善点、下記）:
 
@@ -27,7 +39,6 @@ MethodChannel を使う端末の機能は `AppServices` にまとまっている
 - 端末の向き: `DeviceRotation` は `CameraScreen` が作る。
 - 設定の保存: `features/settings/settings_store.dart` がファイルを直接読み書きする。
 - アセット: 地名辞書（`core/detection/place_name_dictionary.dart`）とサンプル画像（`CameraScreen`）を `rootBundle` で読む。
-- 編集画面は、引数を省略すると実機用の加工・保存・検出器を自分で作る（テストで部分的に差し替えるため）。
 
 ## 画面の作り
 
@@ -47,7 +58,7 @@ MethodChannel を使う端末の機能は `AppServices` にまとまっている
 
 2026-11-30 のアーキテクチャレビューで挙がったもの。直したらここから消す。
 
-1. 依存の受け渡しを `AppServices` に一本化する（必須化し、端末の向き・写真の加工・すりガラス・設定の保存も含める。Widget の中の既定値をなくす）。
+1. 依存の受け渡しの残り: 端末の向き（`DeviceRotation`）とカメラ本体も `AppServices` から受け取るようにする。写真の加工・すりガラス・検出器と、Widget の中の既定値は provider への移行で片付けた。
 2. 入力写真を `PhotoInput`（読む・後始末する）として表し、一時ファイルを消すかどうかを入口ごとに決める。今は `XFile.path` が空でなければ消す、という暗黙の約束に頼っている。
 3. `dart:io`・`path_provider`・`rootBundle`・camera プラグインを `services/` 以外で使わないようにし、`test/architecture_test.dart` で検査する。
 4. `features/` 同士の依存（camera ↔ settings）をなくし、画面の組み立てをカメラ画面から切り離す。

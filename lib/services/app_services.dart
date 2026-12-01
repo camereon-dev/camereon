@@ -1,5 +1,11 @@
 import '../core/analysis/face_detection.dart';
+import '../core/detection/address_detection_mode.dart';
+import '../core/detection/japanese_address_detector.dart';
+import '../core/detection/region_detector.dart';
 import '../core/detection/text_recognizer.dart';
+import '../core/photo/flutter_photo_processor.dart';
+import '../core/photo/frosted_preview.dart';
+import '../core/photo/photo_processor.dart';
 import '../core/photo/photo_saver.dart';
 import '../core/photo/photo_sharer.dart';
 import 'app_info.dart';
@@ -11,9 +17,12 @@ import 'photo_sharer.dart';
 import 'system_settings.dart';
 import 'text_recognizer.dart';
 
-/// Every way the app reaches the platform, in one place. The camera itself is
-/// the exception: CameraSession (features/camera) owns the camera plugin. Screens receive
-/// these instead of calling the platform; tests replace what they exercise.
+/// Everything the screens use to reach the platform or to process photos, in
+/// one place. `main` builds the real ones and `AppScope` hands them to every
+/// screen; tests replace what they exercise.
+///
+/// The camera itself is the exception: CameraSession (features/camera) owns
+/// the camera plugin.
 class AppServices {
   AppServices({
     PhotoPicker? picker,
@@ -22,6 +31,9 @@ class AppServices {
     PhotoSharer? sharer,
     PhotoFaceDetector? faces,
     TextRecognizer? text,
+    this._textDetector,
+    PhotoProcessor? processor,
+    FrostedPreviewer Function()? previewer,
     SystemSettings? systemSettings,
     AppInfo? appInfo,
   }) : picker = picker ?? const PhotoPicker(),
@@ -30,6 +42,8 @@ class AppServices {
        sharer = sharer ?? PlatformPhotoSharer(),
        faces = faces ?? PlatformFaceDetector(),
        text = text ?? PlatformTextRecognizer(),
+       processor = processor ?? FlutterPhotoProcessor(),
+       previewer = previewer ?? FrostedPreviewer.new,
        systemSettings = systemSettings ?? const SystemSettings(),
        appInfo = appInfo ?? const AppInfo();
 
@@ -44,6 +58,18 @@ class AppServices {
 
   /// On-device OCR for addresses and phone numbers.
   final TextRecognizer text;
+  final RegionDetector Function(AddressDetectionMode mode)? _textDetector;
+
+  /// Decodes photos without metadata, and burns the hidden areas into them.
+  final PhotoProcessor processor;
+
+  /// A new frosted preview for each photo; it holds that photo's pixels.
+  final FrostedPreviewer Function() previewer;
   final SystemSettings systemSettings;
   final AppInfo appInfo;
+
+  /// Finds addresses and numbers in one photo with [text].
+  RegionDetector textDetector(AddressDetectionMode mode) =>
+      _textDetector?.call(mode) ??
+      JapaneseAddressDetector(recognizer: text, addressMode: mode);
 }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import '../../services/app_info.dart';
 import '../../ui/app_version.dart';
 import '../../core/detection/address_detection_mode.dart';
 import '../../core/detection/place_name_dictionary.dart';
@@ -10,15 +10,7 @@ import 'settings_store.dart';
 
 /// Changes apply as soon as they are made; there is nothing to confirm.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({
-    super.key,
-    required this.settings,
-    this.onOpenSample,
-    this.appInfo = const AppInfo(),
-  });
-
-  final SettingsController settings;
-  final AppInfo appInfo;
+  const SettingsScreen({super.key, this.onOpenSample});
 
   /// Opens the bundled sample photo in the editor, after leaving settings.
   final VoidCallback? onOpenSample;
@@ -37,12 +29,12 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  // Callbacks read the live value: two quick taps must not undo each other.
-  void _update(AppSettings Function(AppSettings) change) =>
-      settings.update(change(settings.value));
-
   @override
   Widget build(BuildContext context) {
+    final settings = context.read<SettingsController>();
+    // Callbacks read the live value: two quick taps must not undo each other.
+    void update(AppSettings Function(AppSettings) change) =>
+        settings.update(change(settings.value));
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(backgroundColor: Colors.black, title: const Text('設定')),
@@ -85,7 +77,7 @@ class SettingsScreen extends StatelessWidget {
                       title: Text(kind.label),
                       value: current.autoHideKinds.contains(kind),
                       onChanged: (hide) =>
-                          _update((s) => s.withAutoHide(kind, hide)),
+                          update((s) => s.withAutoHide(kind, hide)),
                     ),
                   const _Heading('カメラ'),
                   const _Heading(
@@ -97,7 +89,7 @@ class SettingsScreen extends StatelessWidget {
                     groupValue: current.resolution,
                     onChanged: (resolution) {
                       if (resolution == null) return;
-                      _update((s) => s.copyWith(resolution: resolution));
+                      update((s) => s.copyWith(resolution: resolution));
                     },
                     child: Column(
                       children: [
@@ -112,7 +104,7 @@ class SettingsScreen extends StatelessWidget {
                     subtitle: const Text('プレビューに縦横3分割の線を表示します'),
                     value: current.showGrid,
                     onChanged: (show) =>
-                        _update((s) => s.copyWith(showGrid: show)),
+                        update((s) => s.copyWith(showGrid: show)),
                   ),
                   const _Heading('アプリ情報'),
                   if (onOpenSample case final open?)
@@ -139,7 +131,7 @@ class SettingsScreen extends StatelessWidget {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: AppVersion(info: appInfo),
+                    child: const AppVersion(),
                   ),
                 ],
               ),
