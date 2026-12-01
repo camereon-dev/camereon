@@ -4,10 +4,10 @@ import '../core/photo/photo_images.dart';
 import '../core/photo/photo_processing_exception.dart';
 import '../core/photo/photo_processor.dart';
 
-/// Why a photo could not be opened.
+/// 写真を開けなかった理由。
 enum LoadFailure { tooLarge, unreadable }
 
-/// The result of [LoadPhoto]: the photo, or why it could not be opened.
+/// [LoadPhoto] の結果。開いた写真か、開けなかった理由。
 sealed class LoadResult {
   const LoadResult();
 }
@@ -22,8 +22,7 @@ final class PhotoLoadFailed extends LoadResult {
   final LoadFailure reason;
 }
 
-/// Opens a photo for editing: turned upright, without metadata (EXIF, GPS).
-/// Never throws.
+/// 編集用に、向きを直してメタデータ（EXIF・GPS）を除いた写真を開く。例外は投げない。
 class LoadPhoto {
   const LoadPhoto(this._processor);
 

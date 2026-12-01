@@ -38,11 +38,8 @@ class CamereonApp extends StatelessWidget {
   }
 }
 
-/// 端末の機能（[AppServices]）と設定（[SettingsRepository]）を、この下の
-/// すべての画面に配る。
-///
-/// 画面は `context.read<AppServices>()` で最初に1回だけ取り出し、
-/// コントローラーには引数で渡す。テストは偽物を入れた [AppServices] で包む。
+/// 端末の機能（[AppServices]）と設定（[SettingsRepository]）を下のすべての画面に配る。
+/// 画面は最初に1回だけ取り出して ViewModel に渡す。テストは偽物を入れて包む。
 class AppScope extends StatelessWidget {
   const AppScope({
     super.key,

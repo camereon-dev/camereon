@@ -7,12 +7,12 @@ import 'package:path_provider/path_provider.dart';
 import '../core/settings/app_settings.dart';
 
 abstract interface class SettingsStore {
-  /// Never throws: a missing or unreadable store yields the defaults.
+  /// 例外は投げない。ファイルがない・読めないときは既定値を返す。
   Future<AppSettings> load();
   Future<void> save(AppSettings settings);
 }
 
-/// A small JSON file in the application support directory.
+/// アプリのサポート用ディレクトリの小さな JSON ファイルに保存する。
 class FileSettingsStore implements SettingsStore {
   FileSettingsStore({Future<Directory> Function()? directory})
     : _directory = directory ?? getApplicationSupportDirectory;
@@ -38,14 +38,14 @@ class FileSettingsStore implements SettingsStore {
   Future<void> save(AppSettings settings) async {
     final file = await _file();
     await file.parent.create(recursive: true);
-    // Write aside and swap, so a crash mid-write never leaves a torn file.
+    // 書き込み中に落ちても壊れたファイルが残らないよう、別名で書いてから置き換える
     final pending = File('${file.path}.tmp');
     await pending.writeAsString(jsonEncode(settings.toJson()), flush: true);
     await pending.rename(file.path);
   }
 }
 
-/// Keeps settings for this run only; used by tests and as a fallback.
+/// 今回の起動の間だけ設定を持つ。テスト用と、ファイルを使えないとき用。
 class MemorySettingsStore implements SettingsStore {
   MemorySettingsStore([this.saved]);
   AppSettings? saved;

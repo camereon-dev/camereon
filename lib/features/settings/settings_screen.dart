@@ -8,11 +8,11 @@ import '../../ui/app_version.dart';
 import '../../ui/glass_photo_chrome.dart';
 import 'settings_view_model.dart';
 
-/// Changes apply as soon as they are made; there is nothing to confirm.
+/// 設定画面。変更はすぐ反映され、確定の操作はない。
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.onOpenSample});
 
-  /// Opens the bundled sample photo in the editor, after leaving settings.
+  /// 設定画面を閉じてから、同梱のサンプル写真を編集画面で開く。
   final VoidCallback? onOpenSample;
 
   @override
@@ -156,7 +156,7 @@ class _Heading extends StatelessWidget {
   final String title;
   final String? note;
 
-  /// A label inside a section rather than the section itself.
+  /// 区切りそのものではなく、区切りの中の小見出し。
   final bool sub;
 
   @override

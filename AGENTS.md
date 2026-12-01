@@ -37,6 +37,7 @@ Model       lib/core/            データと判定ルール（住所・番号�
 - 端末の機能と写真の加工は `AppServices`（`lib/services/app_services.dart`）にまとめ、`AppScope`（`lib/app.dart`）が provider で全画面に配る。新しく足すものも必ずここに入れる。
 - View は `context.read<AppServices>()` で最初に1回だけ取り出し、`XxxViewModel.of(services, ...)` に渡す。View は UseCase や個別の Service を import しない。Widget の中で `PlatformPhotoSaver()` のように実物を作らない。
 - 写真の解析は `analysisPixels(photo)` を使い、自分でデコードし直さない。
+- コメントは日本語で、1行に短く。「なぜ・何のため」を書き、コードを読めば分かる「何をしているか」は書かない。
 - 詳しくは `docs/architecture.md`。まだ決まりどおりになっていない箇所は、その「既知の改善点」と Issue #74 にある。
 
 ## 守ること

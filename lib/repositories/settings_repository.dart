@@ -3,7 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../core/settings/app_settings.dart';
 import '../services/settings_store.dart';
 
-/// The current settings. Changes apply at once; writes follow in order.
+/// 今の設定。変更はすぐ反映し、ファイルへの書き込みは後から順に行う。
 class SettingsRepository extends ValueNotifier<AppSettings> {
   SettingsRepository(this._store, [super.value = const AppSettings()]);
 
@@ -15,7 +15,7 @@ class SettingsRepository extends ValueNotifier<AppSettings> {
 
   bool get saveFailed => _saveFailed;
 
-  /// Completes when every change so far has been written (or failed).
+  /// ここまでの変更をすべて書き終えたら（失敗しても）完了する。
   Future<void> get saved => _saving;
 
   Future<void> load() async {

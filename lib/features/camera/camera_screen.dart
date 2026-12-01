@@ -15,10 +15,8 @@ import 'widgets/camera_buttons.dart';
 import 'widgets/camera_layout.dart';
 import 'widgets/camera_message.dart';
 
-/// 起動直後に表示するカメラ画面。開いたらすぐにプレビューを始めて撮影できる。
-///
-/// 状態と段取り（カメラの開閉、撮影、写真の入口、編集中のカメラの解放）は
-/// [CameraViewModel] が持つ。この画面は配置、メッセージ、画面遷移だけを担当する。
+/// 起動直後に開き、すぐ撮影できるカメラ画面。
+/// 状態と段取りは [CameraViewModel] が持ち、この画面は配置・メッセージ・画面遷移だけ。
 class CameraScreen extends StatefulWidget {
   const CameraScreen({super.key});
 
@@ -91,8 +89,7 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
-  /// Opens the in-app library grid when the app may list photos, otherwise
-  /// (or on request from the grid) the system picker.
+  /// 権限があればアプリ内の写真一覧を、なければ（または一覧で頼まれたら）端末の選択画面を開く。
   Future<void> _openPhoto() async {
     if (_camera.busy) return;
     if (_camera.canBrowse) {

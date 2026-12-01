@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../camera_view_model.dart';
 
-/// Why the camera cannot show a preview, and what the user can do about it.
+/// プレビューを出せない理由と、利用者ができることを伝える。
 class CameraMessage extends StatelessWidget {
   const CameraMessage({
     super.key,

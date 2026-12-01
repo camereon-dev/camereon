@@ -21,10 +21,8 @@ import 'sample_photo.dart';
 import 'system_settings.dart';
 import 'text_recognizer.dart';
 
-/// Every service: everything the app uses to reach the platform or to
-/// process photos, in one place. `main` builds the real ones and `AppScope`
-/// hands them to every screen, which passes them to its ViewModel; tests
-/// replace what they exercise.
+/// 端末の機能と写真の処理をまとめて画面に渡す入れ物。
+/// `main` が本物を作って `AppScope` で配り、テストは使う分だけ差し替える。
 class AppServices {
   AppServices({
     CameraSession Function({required CameraResolution resolution})? camera,
@@ -55,35 +53,35 @@ class AppServices {
        systemSettings = systemSettings ?? const SystemSettings(),
        appInfo = appInfo ?? const AppInfo();
 
-  /// A new live camera for the camera screen; it holds the open camera.
+  /// カメラ画面ごとに新しいカメラを作る。開いたカメラはそれぞれが持つ。
   final CameraSession Function({required CameraResolution resolution}) camera;
 
-  /// How the phone is held, for each camera screen; it listens to the sensor.
+  /// カメラ画面ごとに、センサーから端末の持ち方を読むものを作る。
   final DeviceRotation Function() rotation;
   final SamplePhoto sample;
 
-  /// The system picker, when the app may not list the library.
+  /// 写真の一覧を読む権限がないときに使う、端末の写真選択画面。
   final PhotoPicker picker;
 
-  /// Listing and reading library photos, and the library permission.
+  /// 写真ライブラリの一覧・読み込みと、その権限。
   final PhotoLibrary library;
   final PhotoSaver saver;
   final PhotoSharer sharer;
   final PhotoFaceDetector faces;
 
-  /// On-device OCR for addresses and phone numbers.
+  /// 住所と電話番号を探すための、端末内で動く OCR。
   final TextRecognizer text;
   final RegionDetector Function(AddressDetectionMode mode)? _textDetector;
 
-  /// Decodes photos without metadata, and burns the hidden areas into them.
+  /// メタデータを除いて写真をデコードし、隠す範囲を焼き込む。
   final PhotoProcessor processor;
 
-  /// A new frosted preview for each photo; it holds that photo's pixels.
+  /// 写真ごとに新しいすりガラスのプレビューを作る。それぞれがその写真の画素を持つ。
   final FrostedPreviewer Function() previewer;
   final SystemSettings systemSettings;
   final AppInfo appInfo;
 
-  /// Finds addresses and numbers in one photo with [text].
+  /// [text] を使って、1枚の写真から住所と電話番号を探す。
   RegionDetector textDetector(AddressDetectionMode mode) =>
       _textDetector?.call(mode) ??
       JapaneseAddressDetector(recognizer: text, addressMode: mode);

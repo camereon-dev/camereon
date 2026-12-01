@@ -9,8 +9,8 @@ import 'services/settings_store.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final settings = SettingsRepository(FileSettingsStore());
-  // Finish cleanup before the camera can create a new capture, and read the
-  // settings first so the camera opens once, at the chosen resolution.
+  // 新しく撮る前に、前回残った撮影の一時ファイルを消し終えておく。
+  // 設定を先に読み、選んだ解像度でカメラを1回で開く。
   await Future.wait([deleteLeftoverCaptures(), settings.load()]);
   runApp(CamereonApp(services: AppServices(), settings: settings));
 }

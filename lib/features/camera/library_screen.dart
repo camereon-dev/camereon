@@ -5,25 +5,24 @@ import 'package:provider/provider.dart';
 import '../../services/app_services.dart';
 import 'library_view_model.dart';
 
-/// What the user chose in [LibraryScreen].
+/// [LibraryScreen] で利用者が選んだもの。
 sealed class LibraryChoice {
   const LibraryChoice();
 }
 
-/// A photo from the grid, with the thumbnail already on screen if loaded.
+/// 一覧で選んだ写真。読み込み済みなら表示中のサムネイルも渡す。
 final class LibraryPick extends LibraryChoice {
   const LibraryPick(this.id, this.thumbnail);
   final String id;
   final Uint8List? thumbnail;
 }
 
-/// The system picker, for photos the app cannot list (limited access,
-/// cloud storage, other folders).
+/// 端末の選択画面を使う。限定アクセス・クラウド・ほかのフォルダなど、一覧に出ない写真のため。
 final class LibraryPickElsewhere extends LibraryChoice {
   const LibraryPickElsewhere();
 }
 
-/// Newest-first grid of the photo library. One tap opens the editor.
+/// 写真ライブラリを新しい順に並べた一覧。タップで編集画面を開く。
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
 
@@ -123,7 +122,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                   itemCount: ids.length,
                   itemBuilder: (context, index) {
                     if (_library.needsMore(index)) {
-                      // Not during build: loading notifies, which rebuilds.
+                      // 読み込みは通知で再構築を起こすので、build の最中には呼ばない
                       WidgetsBinding.instance.addPostFrameCallback(
                         (_) => _library.loadMore(),
                       );

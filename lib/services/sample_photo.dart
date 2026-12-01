@@ -1,7 +1,7 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/services.dart';
 
-/// The bundled sample photo, for trying the app without a camera.
+/// カメラなしでアプリを試すための、同梱のサンプル写真。
 class SamplePhoto {
   const SamplePhoto();
 

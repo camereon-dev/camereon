@@ -3,18 +3,18 @@ import '../core/photo/photo_images.dart';
 import '../core/photo/photo_processor.dart';
 import '../core/photo/photo_saver.dart';
 
-/// How a save attempt ended, for the screen to report.
+/// 保存の結果。画面が利用者に伝えるのに使う。
 enum SaveOutcome { saved, processingFailed, permissionDenied, failed }
 
-/// Burns [HideRegion]s into a photo and saves the result as a new image.
-/// Only the redacted JPEG ever reaches the photo library. Never throws.
+/// 写真に [HideRegion] を焼き込み、新しい写真として保存する。
+/// 写真ライブラリに届くのは隠した JPEG だけ。例外は投げない。
 class SaveRedactedPhoto {
   const SaveRedactedPhoto(this._processor, this._saver);
 
   final PhotoProcessor _processor;
   final PhotoSaver _saver;
 
-  /// The saved JPEG is returned only when [SaveOutcome.saved].
+  /// 保存した JPEG は [SaveOutcome.saved] のときだけ返す。
   Future<({SaveOutcome outcome, RedactedJpeg? jpeg})> call(
     SourcePhoto photo,
     List<HideRegion> regions,

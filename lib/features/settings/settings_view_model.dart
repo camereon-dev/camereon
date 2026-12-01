@@ -6,8 +6,7 @@ import '../../core/detection/region_detector.dart';
 import '../../core/settings/app_settings.dart';
 import '../../repositories/settings_repository.dart';
 
-/// The settings screen's ViewModel. Changes apply at once and are saved in
-/// the background; there is nothing to confirm.
+/// 設定画面の ViewModel。変更はすぐ反映して裏で保存するので、確定の操作はない。
 class SettingsViewModel extends ChangeNotifier {
   SettingsViewModel(this._settings) {
     _settings.addListener(notifyListeners);
@@ -17,11 +16,11 @@ class SettingsViewModel extends ChangeNotifier {
 
   AppSettings get current => _settings.value;
 
-  /// The last change could not be written; it is lost when the app closes.
+  /// 最後の変更を書き込めなかった。このままだとアプリを閉じたら失われる。
   bool get saveFailed => _settings.saveFailed;
   void retrySave() => _settings.retrySave();
 
-  // Each change reads the live value: two quick taps must not undo each other.
+  // 素早く2回押しても打ち消し合わないよう、毎回いまの値から変える
   void setAutoHide(CandidateKind kind, bool hide) =>
       _update((s) => s.withAutoHide(kind, hide));
   void setAddressMode(AddressDetectionMode mode) =>
@@ -30,7 +29,7 @@ class SettingsViewModel extends ChangeNotifier {
       _update((s) => s.copyWith(resolution: resolution));
   void setShowGrid(bool show) => _update((s) => s.copyWith(showGrid: show));
 
-  /// Adds the address dictionary's source and terms to the license page.
+  /// 住所の辞書の出典と利用条件を、ライセンスのページに載せる。
   void prepareLicenses() => PlaceNameDictionary.registerLicense();
 
   void _update(AppSettings Function(AppSettings) change) =>
