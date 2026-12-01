@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
+import 'package:camereon/services/capture_files_service.dart';
 import 'package:camereon/services/photo_library_service.dart';
 import 'package:camereon/services/photo_picker_service.dart';
 import 'package:camereon/services/sample_photo_service.dart';
@@ -71,4 +72,15 @@ class FakeSample implements SamplePhotoService {
     if (fail) throw StateError('sample');
     return XFile.fromData(Uint8List.fromList([1]), name: 'sample.png');
   }
+}
+
+/// 消した撮影ファイルを覚えておく。
+class FakeCaptures implements CaptureFilesService {
+  final deleted = <XFile>[];
+
+  @override
+  Future<void> delete(XFile photo) async => deleted.add(photo);
+
+  @override
+  Future<void> deleteLeftovers() async {}
 }

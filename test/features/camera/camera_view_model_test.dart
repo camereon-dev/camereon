@@ -26,6 +26,7 @@ void main() {
   late FakePicker picker;
   late FakeSample sample;
   late SettingsRepository settings;
+  late FakeCaptures captures;
 
   void useCamera(FakeCameraPlatform fake) {
     camera = fake;
@@ -37,11 +38,17 @@ void main() {
     picker = FakePicker();
     sample = FakeSample();
     settings = SettingsRepository(MemorySettingsStore());
+    captures = FakeCaptures();
   });
 
   Future<CameraViewModel> opened() async {
     final viewModel = CameraViewModel.of(
-      AppServices(library: FakeLibrary(), picker: picker, sample: sample),
+      AppServices(
+        library: FakeLibrary(),
+        picker: picker,
+        sample: sample,
+        captures: captures,
+      ),
       settings,
       thumbnailSide: 48,
     );
@@ -59,6 +66,7 @@ void main() {
       edited.add(photo);
       expect(viewModel.preview, isNull);
       expect(viewModel.busy, isTrue);
+      return true;
     });
     await pumpEventQueue();
     expect(ok, isTrue);
@@ -68,17 +76,31 @@ void main() {
     expect(camera.opened, ['back', 'back']);
   });
 
+  test('a capture the editor never opened is deleted', () async {
+    final viewModel = await opened();
+    await viewModel.takePicture((_, {placeholder}) async => true);
+    await pumpEventQueue();
+    expect(captures.deleted, isEmpty, reason: 'the editor deletes it');
+    await viewModel.takePicture((_, {placeholder}) async => false);
+    await pumpEventQueue();
+    expect(camera.pictures, 2);
+    expect(captures.deleted.single.path, '/nonexistent/camereon-test.jpg');
+  });
+
   test('only one way of getting a photo runs at a time', () async {
     final viewModel = await opened();
     final editing = Completer<void>();
-    final first = viewModel.takePicture((_, {placeholder}) => editing.future);
+    final first = viewModel.takePicture(
+      (_, {placeholder}) => editing.future.then((_) => true),
+    );
     await pumpEventQueue();
     var others = 0;
     picker.result = Uint8List.fromList([1]);
-    await viewModel.openSample((_, {placeholder}) async => others++);
-    await viewModel.pickElsewhere((_, {placeholder}) async => others++);
+    await viewModel.openSample((_, {placeholder}) async => ++others > 0);
+    await viewModel.pickElsewhere((_, {placeholder}) async => ++others > 0);
     await viewModel.editLibraryPhoto('photo-0', (_, {placeholder}) async {
       others++;
+      return true;
     });
     expect(others, 0);
     expect(camera.pictures, 1);
@@ -89,7 +111,9 @@ void main() {
   test('returning to the app while editing keeps the camera closed', () async {
     final viewModel = await opened();
     final editing = Completer<void>();
-    final run = viewModel.takePicture((_, {placeholder}) => editing.future);
+    final run = viewModel.takePicture(
+      (_, {placeholder}) => editing.future.then((_) => true),
+    );
     await pumpEventQueue();
     viewModel.lifecycleChanged(AppLifecycleState.paused);
     viewModel.lifecycleChanged(AppLifecycleState.resumed);
@@ -130,7 +154,7 @@ void main() {
   test('the system picker: cancelling is not a failure; an error is', () async {
     final viewModel = await opened();
     var edited = 0;
-    Future<void> edit(XFile _, {Uint8List? placeholder}) async => edited++;
+    Future<bool> edit(XFile _, {Uint8List? placeholder}) async => ++edited > 0;
     expect(await viewModel.pickElsewhere(edit), isTrue);
     expect(edited, 0);
     picker.fail = true;
@@ -145,7 +169,7 @@ void main() {
   test('the sample opens in the editor; a missing sample fails', () async {
     final viewModel = await opened();
     var edited = 0;
-    Future<void> edit(XFile _, {Uint8List? placeholder}) async => edited++;
+    Future<bool> edit(XFile _, {Uint8List? placeholder}) async => ++edited > 0;
     expect(await viewModel.openSample(edit), isTrue);
     sample.fail = true;
     expect(await viewModel.openSample(edit), isFalse);
@@ -160,6 +184,7 @@ void main() {
     await viewModel.editLibraryPhoto('photo-0', (file, {placeholder}) async {
       photo = file;
       shown = placeholder;
+      return true;
     }, placeholder: placeholder);
     expect(shown, placeholder);
     expect(await photo!.readAsBytes(), [1, 2, 3]);

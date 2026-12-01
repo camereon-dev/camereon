@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -13,6 +12,7 @@ import '../../core/photo/photo_images.dart';
 import '../../core/photo/photo_sharer.dart';
 import '../../core/detection/address_detection_mode.dart';
 import '../../services/app_services.dart';
+import '../../services/capture_files_service.dart';
 import '../../services/system_settings_service.dart';
 import '../../usecases/load_photo.dart';
 import '../../usecases/save_redacted_photo.dart';
@@ -35,8 +35,10 @@ class PhotoEditorViewModel extends ChangeNotifier {
     required FrostedPreviewer previewer,
     required this._autoHideKinds,
     this._systemSettings = const SystemSettingsService(),
+    CaptureFilesService? captures,
     this._initialCandidates,
-  }) : _patches = FrostedPatchCache(previewer) {
+  }) : _captures = captures ?? CaptureFilesService(),
+       _patches = FrostedPatchCache(previewer) {
     _detection = DetectionSession(
       faceDetector: faceDetector,
       textDetector: textDetector,
@@ -62,6 +64,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
     previewer: services.previewer(),
     autoHideKinds: autoHideKinds,
     systemSettings: services.systemSettings,
+    captures: services.captures,
     initialCandidates: initialCandidates,
   );
 
@@ -71,6 +74,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
   final PhotoSharer _sharer;
   final Set<CandidateKind> _autoHideKinds;
   final SystemSettingsService _systemSettings;
+  final CaptureFilesService _captures;
   final List<RegionCandidate> Function(SourcePhoto)? _initialCandidates;
   final FrostedPatchCache _patches;
   late final DetectionSession _detection;
@@ -253,7 +257,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
       ..removeListener(notifyListeners)
       ..dispose();
     // 撮影した写真は一時ファイル。端末に残すのは隠した写真だけにするため消す
-    if (photo.path.isNotEmpty) File(photo.path).delete().ignore();
+    unawaited(_captures.delete(photo));
     super.dispose();
   }
 }

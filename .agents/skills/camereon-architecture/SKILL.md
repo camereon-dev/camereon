@@ -106,7 +106,7 @@ Model       core/                                           データと判定�
 1. `SourcePhoto` は向きを画素に反映済みで、メタデータ（EXIF・GPS・テキスト）を含まない。作るのは `PhotoProcessor.normalize` だけ（`LoadPhoto` から呼ぶ）。
 2. `HideRegion` は `SourcePhoto` の画素座標。検出用に縮小した画像の座標は、必ず元の画素座標に戻してから返す。
 3. 保存・共有されるのは `RedactedJpeg`（隠す範囲を焼き込んだ JPEG）だけ（`SaveRedactedPhoto`）。元写真をギャラリーや共有に渡さない。
-4. 撮影した一時ファイルは編集画面を閉じると消える（`PhotoEditorViewModel.dispose`。今は `XFile.path` が空でないものを消すので、実在するユーザーのファイルを `XFile(path)` で渡さない）。起動時にも残りを消す（`services/capture_files.dart`）。
+4. 撮影した一時ファイル（加工前の写真）は残さない。編集画面を閉じたとき（`PhotoEditorViewModel.dispose`）、編集画面が開けなかったとき（`CameraViewModel`）、次の起動時（`CaptureFilesService.deleteLeftovers`）に消す。消すのは camera プラグインが付ける名前（`CAP*.jpg`）のファイルだけなので、利用者の写真は消えない。
 5. OCR の文字列や画像をログ・ファイルに出さない。`debugPrint` に出すのは例外の種類までにする。
 6. 自動検出が終わるまで写真はぼかして表示し、保存もできない（隠し漏れのまま見せない・保存しない）。
 

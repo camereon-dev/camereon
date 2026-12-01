@@ -61,8 +61,8 @@ class _CameraScreenState extends State<CameraScreen>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
 
-  Future<void> _edit(XFile photo, {Uint8List? placeholder}) async {
-    if (!mounted) return;
+  Future<bool> _edit(XFile photo, {Uint8List? placeholder}) async {
+    if (!mounted) return false;
     final settings = _camera.settings;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
@@ -75,6 +75,7 @@ class _CameraScreenState extends State<CameraScreen>
         ),
       ),
     );
+    return true;
   }
 
   Future<void> _takePicture() async {

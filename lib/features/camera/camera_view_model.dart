@@ -9,6 +9,7 @@ import '../../core/settings/app_settings.dart';
 import '../../repositories/settings_repository.dart';
 import '../../services/app_services.dart';
 import '../../services/camera_service.dart';
+import '../../services/capture_files_service.dart';
 import '../../services/device_rotation_service.dart';
 import '../../services/photo_library_service.dart';
 import '../../services/photo_picker_service.dart';
@@ -18,9 +19,9 @@ import 'library_thumbnail.dart';
 
 export '../../services/camera_service.dart' show CameraIssue;
 
-/// [photo] の編集画面を開き、閉じたら完了する。
+/// [photo] の編集画面を開き、閉じたら完了する。開けなかったら false を返す。
 /// 画面遷移は画面にしかできないので、画面から渡す。
-typedef EditPhoto = Future<void> Function(
+typedef EditPhoto = Future<bool> Function(
   XFile photo, {
   Uint8List? placeholder,
 });
@@ -35,6 +36,7 @@ class CameraViewModel extends ChangeNotifier {
     required this._library,
     required this._picker,
     required this._sample,
+    required this._captures,
     required this._systemSettings,
     required this._settings,
   }) {
@@ -55,6 +57,7 @@ class CameraViewModel extends ChangeNotifier {
     library: services.library,
     picker: services.picker,
     sample: services.sample,
+    captures: services.captures,
     systemSettings: services.systemSettings,
     settings: settings,
   );
@@ -67,6 +70,7 @@ class CameraViewModel extends ChangeNotifier {
   final PhotoLibraryService _library;
   final PhotoPickerService _picker;
   final SamplePhotoService _sample;
+  final CaptureFilesService _captures;
   final SystemSettingsService _systemSettings;
   final SettingsRepository _settings;
 
@@ -223,14 +227,17 @@ class CameraViewModel extends ChangeNotifier {
     EditPhoto edit, {
     Uint8List? placeholder,
   }) async {
-    if (_disposed) return;
+    // 編集画面が受け取らなかった撮影は、加工前の写真が残らないようここで消す
+    if (_disposed) return _captures.delete(photo);
     // 開く途中のカメラも閉じる。閉じ終わりを待つと遅いので、編集画面はすぐ開く
     final hadCamera = _camera.issue == null && !_camera.closed;
     if (hadCamera) _camera.close();
     _editing = true;
+    var opened = false;
     try {
-      await edit(photo, placeholder: placeholder);
+      opened = await edit(photo, placeholder: placeholder);
     } finally {
+      if (!opened) unawaited(_captures.delete(photo));
       _editing = false;
       if (!_disposed && (hadCamera || _camera.closed) && _resumed) {
         openCamera();

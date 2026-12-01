@@ -304,7 +304,7 @@ void main() {
   test('closing deletes a captured temporary file', () async {
     final dir = await Directory.systemTemp.createTemp('camereon-test');
     addTearDown(() => dir.delete(recursive: true));
-    final capture = File('${dir.path}/capture.jpg')
+    final capture = File('${dir.path}/CAP_test.jpg')
       ..writeAsBytesSync(processor.source.bytes);
     final viewModel = PhotoEditorViewModel.of(
       editorServices(processor, saver: saver),

@@ -1,11 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
-    <!-- 通信は使わない。写真は端末内だけで処理する（INTERNET は debug/profile のみ）。 -->
+    <!-- 通信は使わない。写真は端末内だけで処理する（INTERNET は debug/profile のみ）。
+         ML Kit の依存ライブラリ（利用状況の送信用）が持ち込む通信の権限も外す。 -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
     <!-- 録音権限は要求しない。保存は MediaStore を使う。 -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
-    <!-- カメラ画面のライブラリボタンに最新の写真の縮小画像を表示するためだけに読み取る。
-         編集する写真は従来どおりシステムの選択画面で1枚ずつ選ぶ。 -->
+    <!-- 写真ボタンに最新の写真を表示し、アプリ内の写真一覧から選んだ写真を読み込むために使う。 -->
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
