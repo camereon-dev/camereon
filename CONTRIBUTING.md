@@ -15,7 +15,7 @@ Issue に目的と完了条件を書き、タスクごとのブランチで開�
 PR には変更内容、確認方法、未確認の環境を記載する。別メンバー 1 人以上がレビューし、PR の解析・画面テストが成功したら `main` へ取り込む。
 `main` へのマージ後はベータ版を自動公開する。[ベータ版の運用](docs/beta-releases.md) を確認する。
 
-コードの層の分け方（`core/`・`services/`・`ui/`・`features/`）と写真の処理の流れは [アーキテクチャ](docs/architecture.md) を参照する。
+コードの層の分け方（View・ViewModel・UseCase・Repository・Service・Model）と写真の処理の流れは [アーキテクチャ](docs/architecture.md) を参照する。
 層の向きは `test/architecture_test.dart` が検査する。
 
 AI エージェント（Claude Code・Codex）向けの指示はリポジトリ直下の `AGENTS.md` にまとめている。Claude Code は `CLAUDE.md` からそれを読み込む。

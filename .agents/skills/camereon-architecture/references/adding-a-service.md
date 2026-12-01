@@ -49,16 +49,18 @@ lib/services/text_recognizer.dart         class PlatformTextRecognizer implement
 `lib/services/app_services.dart` にフィールドと既定値を足す。`AppScope` が provider で全画面に配るので、受け渡しのコードは要らない。
 
 ```dart
-// 画面（State）: 最初に1回だけ取り出す
-late final _storage = context.read<AppServices>().storage;
-// コントローラー: 引数で受け取る
-SaveController(storage: _storage)
+// ViewModel: .of() で AppServices から受け取る
+factory SaveViewModel.of(AppServices services) =>
+    SaveViewModel(storage: services.storage);
+// View（State）: 最初に1回だけ取り出して ViewModel に渡す
+late final _viewModel = SaveViewModel.of(context.read<AppServices>());
 ```
 
-- Widget やコントローラーの奥で `DeviceStorage()` を直接作らない（どこで端末を呼んでいるか追えなくなる）。
-- コントローラーで `context.read` しない。コントローラーは BuildContext も provider も知らない。
+- Widget や ViewModel の奥で `DeviceStorage()` を直接作らない（どこで端末を呼んでいるか追えなくなる）。
+- ViewModel で `context.read` しない。ViewModel は BuildContext も provider も知らない。
+- 2つ以上の Service をまたぐ手順になるなら UseCase（`lib/usecases/`）にし、Service は `core/` のインターフェースで受け取る。
 - 写真ごとに状態を持つなら、インスタンスではなく作る関数を持たせる（`AppServices.previewer` が手本）。
-- テストは `withServices(画面, services: AppServices(storage: FakeStorage()))` で包む。
+- テストはまず ViewModel を `SaveViewModel.of(AppServices(storage: FakeStorage()))` で作って確かめる。画面の Widget テストは `withServices(画面, services: ...)` で包む。
 
 ## 4. Android 側
 

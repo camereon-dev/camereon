@@ -23,16 +23,19 @@ flutter build apk --release --target-platform android-arm64   # Kotlin・Manifes
 ## コードの置き場所
 
 ```
-lib/features/   画面（Widget）と、状態を持つコントローラー（ChangeNotifier）
-lib/ui/         画面をまたいで使う部品
-lib/services/   端末の機能を使うクラス。MethodChannel はここにしか書かない
-lib/core/       データと純粋な判定処理。他の層に依存しない
+View        lib/features/<機能>/*_screen.dart, widgets/, lib/ui/   表示と操作の受け付け
+ViewModel   lib/features/<機能>/*_view_model.dart                画面の状態と段取り（1画面に1つ）
+UseCase     lib/usecases/        複数の Service をまたぐ手順（状態を持たない）
+Repository  lib/repositories/    アプリ全体で共有する状態（今は設定だけ）
+Service     lib/services/        端末・ファイル・OCR・カメラ。MethodChannel はここにしか書かない
+Model       lib/core/            データと判定ルール（住所・番号・顔）。他の層に依存しない
 ```
 
 - 依存は上から下へ一方向。`test/architecture_test.dart` が検査する。テストが落ちたら置き場所を見直す。
-- 画面は配置・ダイアログ・メッセージ・触覚フィードバック・画面遷移だけ。状態と段取りはコントローラーに置き、コントローラーは BuildContext を持たない。
+- View は配置・ダイアログ・メッセージ・触覚フィードバック・画面遷移だけ。状態と段取りは ViewModel に置く。ViewModel は Widget・BuildContext・provider を知らない。
+- ロジックと認識は ViewModel・UseCase・Model の単体テストで確かめる。Widget テストは表示と操作だけにする。
 - 端末の機能と写真の加工は `AppServices`（`lib/services/app_services.dart`）にまとめ、`AppScope`（`lib/app.dart`）が provider で全画面に配る。新しく足すものも必ずここに入れる。
-- 画面は `context.read<AppServices>()` で最初に1回だけ取り出し、コントローラーには引数で渡す。コントローラー・`core/`・`services/` は provider を使わない。Widget の中で `PlatformPhotoSaver()` のように実物を作らない。
+- View は `context.read<AppServices>()` で最初に1回だけ取り出し、`XxxViewModel.of(services, ...)` に渡す。View は UseCase や個別の Service を import しない。Widget の中で `PlatformPhotoSaver()` のように実物を作らない。
 - 写真の解析は `analysisPixels(photo)` を使い、自分でデコードし直さない。
 - 詳しくは `docs/architecture.md`。まだ決まりどおりになっていない箇所は、その「既知の改善点」と Issue #74 にある。
 
