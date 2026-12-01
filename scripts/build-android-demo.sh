@@ -7,6 +7,7 @@ flutter pub get --enforce-lockfile
 flutter build apk --release "$@"
 mkdir -p dist
 cp build/app/outputs/flutter-apk/app-release.apk dist/camereon-demo.apk
+bash scripts/check-apk-permissions.sh dist/camereon-demo.apk
 python3 - <<'PY'
 import hashlib
 from pathlib import Path

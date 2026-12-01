@@ -11,6 +11,7 @@ import '../core/photo/photo_sharer.dart';
 import '../core/settings/app_settings.dart';
 import 'app_info_service.dart';
 import 'camera_service.dart';
+import 'capture_files_service.dart';
 import 'device_rotation_service.dart';
 import 'face_detector.dart';
 import 'photo_library_service.dart';
@@ -29,6 +30,7 @@ class AppServices {
     camera,
     DeviceRotationService Function()? rotation,
     SamplePhotoService? sample,
+    CaptureFilesService? captures,
     PhotoPickerService? picker,
     PhotoLibraryService? library,
     PhotoSaver? saver,
@@ -43,6 +45,7 @@ class AppServices {
   }) : camera = camera ?? CameraSessionService.new,
        rotation = rotation ?? DeviceRotationService.new,
        sample = sample ?? const SamplePhotoService(),
+       captures = captures ?? CaptureFilesService(),
        picker = picker ?? const PhotoPickerService(),
        library = library ?? PhotoLibraryService(),
        saver = saver ?? PlatformPhotoSaver(),
@@ -61,6 +64,9 @@ class AppServices {
   /// カメラ画面ごとに、センサーから端末の持ち方を読むものを作る。
   final DeviceRotationService Function() rotation;
   final SamplePhotoService sample;
+
+  /// 撮影した加工前の写真の後始末。
+  final CaptureFilesService captures;
 
   /// 写真の一覧を読む権限がないときに使う、端末の写真選択画面。
   final PhotoPickerService picker;
