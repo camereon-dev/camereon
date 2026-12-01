@@ -1,24 +1,15 @@
-import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 
-import '../../core/detection/address_detection_mode.dart';
-import '../../core/detection/region_detector.dart';
+import '../detection/address_detection_mode.dart';
+import '../detection/region_detector.dart';
 
 /// Kinds the settings screen offers to hide automatically, in display order.
 /// Adding a detected kind here adds its switch; it starts on for everyone.
 const autoHideChoices = [CandidateKind.phone, CandidateKind.face];
 
-/// Capture resolutions the camera screen can open with.
-enum CameraResolution {
-  hd(ResolutionPreset.high),
-  fullHd(ResolutionPreset.veryHigh),
-  uhd(ResolutionPreset.ultraHigh);
-
-  const CameraResolution(this.preset);
-
-  /// Devices without this size fall back to the closest one they support.
-  final ResolutionPreset preset;
-}
+/// Capture resolutions the camera screen can open with. Devices without a
+/// size fall back to the closest one they support.
+enum CameraResolution { hd, fullHd, uhd }
 
 @immutable
 class AppSettings {

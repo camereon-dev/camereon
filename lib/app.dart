@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'features/camera/camera_screen.dart';
-import 'features/settings/settings_store.dart';
+import 'repositories/settings_repository.dart';
 import 'services/app_services.dart';
 
 class CamereonApp extends StatelessWidget {
@@ -13,7 +13,7 @@ class CamereonApp extends StatelessWidget {
   });
 
   final AppServices services;
-  final SettingsController settings;
+  final SettingsRepository settings;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +38,7 @@ class CamereonApp extends StatelessWidget {
   }
 }
 
-/// 端末の機能（[AppServices]）と設定（[SettingsController]）を、この下の
+/// 端末の機能（[AppServices]）と設定（[SettingsRepository]）を、この下の
 /// すべての画面に配る。
 ///
 /// 画面は `context.read<AppServices>()` で最初に1回だけ取り出し、
@@ -52,14 +52,14 @@ class AppScope extends StatelessWidget {
   });
 
   final AppServices services;
-  final SettingsController settings;
+  final SettingsRepository settings;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => MultiProvider(
     providers: [
       Provider<AppServices>.value(value: services),
-      ChangeNotifierProvider<SettingsController>.value(value: settings),
+      ChangeNotifierProvider<SettingsRepository>.value(value: settings),
     ],
     child: child,
   );

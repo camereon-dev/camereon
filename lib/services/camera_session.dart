@@ -4,7 +4,13 @@ import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../settings/app_settings.dart';
+import '../core/settings/app_settings.dart';
+
+const _presets = {
+  CameraResolution.hd: ResolutionPreset.high,
+  CameraResolution.fullHd: ResolutionPreset.veryHigh,
+  CameraResolution.uhd: ResolutionPreset.ultraHigh,
+};
 
 /// Why the camera could not open.
 enum CameraIssue {
@@ -126,7 +132,7 @@ class CameraSession extends ChangeNotifier {
       );
       controller = CameraController(
         description,
-        _resolution.preset,
+        _presets[_resolution]!,
         enableAudio: false,
       );
       await controller.initialize();

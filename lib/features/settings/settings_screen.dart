@@ -5,8 +5,8 @@ import '../../ui/app_version.dart';
 import '../../core/detection/address_detection_mode.dart';
 import '../../core/detection/place_name_dictionary.dart';
 import '../../ui/glass_photo_chrome.dart';
-import 'app_settings.dart';
-import 'settings_store.dart';
+import '../../core/settings/app_settings.dart';
+import '../../repositories/settings_repository.dart';
 
 /// Changes apply as soon as they are made; there is nothing to confirm.
 class SettingsScreen extends StatelessWidget {
@@ -31,7 +31,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.read<SettingsController>();
+    final settings = context.read<SettingsRepository>();
     // Callbacks read the live value: two quick taps must not undo each other.
     void update(AppSettings Function(AppSettings) change) =>
         settings.update(change(settings.value));
@@ -199,7 +199,7 @@ extension on AddressDetectionMode {
 
 class _AddressSettingsScreen extends StatelessWidget {
   const _AddressSettingsScreen({required this.settings});
-  final SettingsController settings;
+  final SettingsRepository settings;
 
   @override
   Widget build(BuildContext context) => Scaffold(

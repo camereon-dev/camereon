@@ -20,7 +20,8 @@ import '../test/support/photo_fixtures.dart';
 import 'editor_support.dart';
 
 import 'package:camereon/services/app_services.dart';
-import 'package:camereon/features/settings/settings_store.dart';
+import 'package:camereon/repositories/settings_repository.dart';
+import 'package:camereon/services/settings_store.dart';
 
 class RecordingSaver implements PhotoSaver {
   final delegate = PlatformPhotoSaver();
@@ -50,7 +51,7 @@ void main() {
     await tester.pumpWidget(
       CamereonApp(
         services: AppServices(),
-        settings: SettingsController(MemorySettingsStore()),
+        settings: SettingsRepository(MemorySettingsStore()),
       ),
     );
     await tester.pumpAndSettle();

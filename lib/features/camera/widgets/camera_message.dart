@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../camera_session.dart';
+import '../../../services/camera_session.dart';
 
 /// Why the camera cannot show a preview, and what the user can do about it.
 class CameraMessage extends StatelessWidget {

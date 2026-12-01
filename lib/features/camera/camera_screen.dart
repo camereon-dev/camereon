@@ -12,8 +12,8 @@ import '../../services/device_rotation.dart';
 import '../../services/photo_library.dart';
 import '../editor/photo_editor_screen.dart';
 import '../settings/settings_screen.dart';
-import '../settings/settings_store.dart';
-import 'camera_session.dart';
+import '../../repositories/settings_repository.dart';
+import '../../services/camera_session.dart';
 import 'library_screen.dart';
 import 'library_thumbnail.dart';
 import 'widgets/camera_buttons.dart';
@@ -36,7 +36,7 @@ class CameraScreen extends StatefulWidget {
 
 class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
-  late final _settings = context.read<SettingsController>();
+  late final _settings = context.read<SettingsRepository>();
   late final _services = context.read<AppServices>();
   late final _camera = CameraSession(resolution: _settings.value.resolution);
   final _rotation = DeviceRotation();

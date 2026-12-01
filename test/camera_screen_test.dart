@@ -7,9 +7,10 @@ import 'package:camereon/core/detection/place_name_dictionary.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
 import 'package:camereon/ui/glass_photo_chrome.dart';
-import 'package:camereon/features/settings/app_settings.dart';
+import 'package:camereon/core/settings/app_settings.dart';
 import 'package:camereon/features/settings/settings_screen.dart';
-import 'package:camereon/features/settings/settings_store.dart';
+import 'package:camereon/repositories/settings_repository.dart';
+import 'package:camereon/services/settings_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -270,8 +271,8 @@ void main() {
     expect(find.byKey(const ValueKey('preview-1')), findsOneWidget);
   });
 
-  SettingsController settingsWith(AppSettings initial) {
-    final settings = SettingsController(MemorySettingsStore(), initial);
+  SettingsRepository settingsWith(AppSettings initial) {
+    final settings = SettingsRepository(MemorySettingsStore(), initial);
     addTearDown(settings.dispose);
     return settings;
   }

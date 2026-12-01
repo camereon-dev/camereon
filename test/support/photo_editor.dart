@@ -12,7 +12,7 @@ import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:camereon/core/photo/photo_sharer.dart';
 import 'package:camereon/features/editor/photo_editor_screen.dart';
 import 'package:camereon/features/editor/widgets/candidate_overlay.dart';
-import 'package:camereon/features/settings/app_settings.dart';
+import 'package:camereon/core/settings/app_settings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
