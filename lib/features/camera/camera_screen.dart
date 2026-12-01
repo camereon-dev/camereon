@@ -5,28 +5,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/detection/region_detector.dart';
-import '../../core/photo/photo_images.dart';
 import '../../services/app_services.dart';
-import '../../services/device_rotation.dart';
-import '../../services/photo_library.dart';
 import '../editor/photo_editor_screen.dart';
 import '../settings/settings_screen.dart';
 import '../../repositories/settings_repository.dart';
-import '../../services/camera_session.dart';
+import 'camera_view_model.dart';
 import 'library_screen.dart';
-import 'library_thumbnail.dart';
 import 'widgets/camera_buttons.dart';
 import 'widgets/camera_layout.dart';
 import 'widgets/camera_message.dart';
 
 /// 起動直後に表示するカメラ画面。開いたらすぐにプレビューを始めて撮影できる。
 ///
-/// カメラの起動・終了は [CameraSession]、左下のサムネイルは
-/// [LibraryThumbnail] が持つ。この画面は写真の入口（撮影・写真一覧・
-/// システムの選択画面・サンプル）から編集画面へ渡すことと、配置を担当する。
-///
-/// 設定と端末の機能は、上の `AppScope` から受け取る。
+/// 状態と段取り（カメラの開閉、撮影、写真の入口、編集中のカメラの解放）は
+/// [CameraViewModel] が持つ。この画面は配置、メッセージ、画面遷移だけを担当する。
 class CameraScreen extends StatefulWidget {
   const CameraScreen({super.key});
 
@@ -36,39 +28,26 @@ class CameraScreen extends StatefulWidget {
 
 class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
-  late final _settings = context.read<SettingsRepository>();
-  late final _services = context.read<AppServices>();
-  late final _camera = CameraSession(resolution: _settings.value.resolution);
-  final _rotation = DeviceRotation();
-  late final PhotoLibrary _library = _services.library;
-  late final _thumbnail = LibraryThumbnail(
-    _library,
-    side: (3 * LibraryButton.size).round(),
+  late final _camera = CameraViewModel.of(
+    context.read<AppServices>(),
+    context.read<SettingsRepository>(),
+    thumbnailSide: (3 * LibraryButton.size).round(),
   );
-  bool _isCapturing = false;
-  bool _editingPhoto = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _settings.addListener(_settingsChanged);
     _camera.addListener(_changed);
-    _thumbnail.addListener(_changed);
-    _openCamera();
+    _camera.openCamera();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _settings.removeListener(_settingsChanged);
     _camera
       ..removeListener(_changed)
       ..dispose();
-    _thumbnail
-      ..removeListener(_changed)
-      ..dispose();
-    _rotation.dispose();
     super.dispose();
   }
 
@@ -76,118 +55,57 @@ class _CameraScreenState extends State<CameraScreen>
     if (mounted) setState(() {});
   }
 
-  void _settingsChanged() {
-    // 閉じている・開けなかったカメラは、次に開くときに新しい解像度を使う。
-    // 権限の確認を出し直さないよう、ここでは開き直さない。
-    if (_camera.setResolution(_settings.value.resolution) &&
-        _camera.issue == null &&
-        !_camera.closed &&
-        !_editingPhoto) {
-      _openCamera();
-      return;
-    }
-    setState(() {});
-  }
-
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    switch (state) {
-      // 権限ダイアログでも inactive・resumed になるため、
-      // 画面が隠れたときだけ解放し、戻ってきたら開き直す
-      case AppLifecycleState.hidden:
-      case AppLifecycleState.paused:
-        if (!_camera.closed) _camera.close();
-      case AppLifecycleState.resumed:
-        if (_camera.closed && !_editingPhoto) _openCamera();
-      case AppLifecycleState.inactive:
-      case AppLifecycleState.detached:
-        break;
-    }
-  }
-
-  /// Opens the camera, then refreshes the library button: after the camera's
-  /// own permission prompt, never alongside it.
-  void _openCamera() {
-    unawaited(
-      _camera.open().then((current) {
-        if (mounted && current) unawaited(_thumbnail.refresh());
-      }),
-    );
-  }
-
-  void _switchCamera() {
-    if (!_isCapturing) _camera.switchLens();
-  }
-
-  /// Runs one way of getting a photo; only one runs at a time.
-  Future<void> _capturing(Future<void> Function() work) async {
-    if (_isCapturing) return;
-    setState(() => _isCapturing = true);
-    try {
-      await work();
-    } finally {
-      if (mounted) setState(() => _isCapturing = false);
-    }
-  }
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _camera.lifecycleChanged(state);
 
   void _notify(String message) =>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
 
-  Future<void> _takePicture() => _capturing(() async {
-    if (_camera.controller == null) return;
-    try {
-      // Android は画面が縦固定なので、カメラプラグインの向きは常に縦になる。
-      // 実際に持っている向きで撮るよう、撮影直前にセンサーの向きを指定する。
-      // 向きが届かない iOS はプラグインが実際の向きで撮るので固定しない。
-      final photo = await _camera.takePicture(
-        orientation: _rotation.known ? _rotation.captureOrientation : null,
-      );
-      if (!mounted) return;
-      await _editPhoto(photo);
-    } catch (e) {
-      debugPrint('camera: failed to take picture: $e');
-      if (!mounted) return;
-      _notify('撮影できませんでした。もう一度お試しください。');
-      if (e is TimeoutException) _openCamera();
-    }
-  });
-
-  Future<void> _openSample() => _capturing(() async {
-    try {
-      final data = await rootBundle.load('assets/sample/parcel_ja.png');
-      if (!mounted) return;
-      await _editPhoto(
-        XFile.fromData(
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-          mimeType: 'image/png',
-          name: 'camereon_sample.png',
+  Future<void> _edit(XFile photo, {Uint8List? placeholder}) async {
+    if (!mounted) return;
+    final settings = _camera.settings;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => PhotoEditorScreen(
+          photo: photo,
+          placeholder: placeholder,
+          addressMode: settings.addressMode,
+          autoHideKinds: settings.autoHideKinds,
+          onSaved: _camera.showSaved,
         ),
-      );
-    } catch (e) {
-      debugPrint('camera: failed to open sample: $e');
-      if (mounted) _notify('サンプルを開けませんでした。もう一度お試しください。');
+      ),
+    );
+  }
+
+  Future<void> _takePicture() async {
+    if (!await _camera.takePicture(_edit) && mounted) {
+      _notify('撮影できませんでした。もう一度お試しください。');
     }
-  });
+  }
+
+  Future<void> _openSample() async {
+    if (!await _camera.openSample(_edit) && mounted) {
+      _notify('サンプルを開けませんでした。もう一度お試しください。');
+    }
+  }
 
   /// Opens the in-app library grid when the app may list photos, otherwise
   /// (or on request from the grid) the system picker.
   Future<void> _openPhoto() async {
-    if (_isCapturing) return;
-    if (_thumbnail.canBrowse) {
+    if (_camera.busy) return;
+    if (_camera.canBrowse) {
       final choice = await Navigator.of(context).push<LibraryChoice>(
         MaterialPageRoute(
           fullscreenDialog: true,
           builder: (_) => const LibraryScreen(),
         ),
       );
-      if (!mounted || _isCapturing) return;
+      if (!mounted || _camera.busy) return;
       switch (choice) {
         case LibraryPick(:final id, :final thumbnail):
-          await _capturing(
-            () =>
-                _editPhoto(LibraryPhoto(_library, id), placeholder: thumbnail),
-          );
+          await _camera.editLibraryPhoto(id, _edit, placeholder: thumbnail);
           return;
         case LibraryPickElsewhere():
           break;
@@ -195,54 +113,8 @@ class _CameraScreenState extends State<CameraScreen>
           return;
       }
     }
-    await _pickWithSystemPicker();
-  }
-
-  Future<void> _pickWithSystemPicker() => _capturing(() async {
-    try {
-      final bytes = await _services.picker.pick();
-      if (bytes == null || !mounted) return;
-      await _editPhoto(XFile.fromData(bytes, name: 'selected_photo'));
-    } catch (_) {
-      if (mounted) _notify('写真を開けませんでした。別の写真でお試しください。');
-    }
-  });
-
-  Future<void> _editPhoto(
-    XFile photo, {
-    List<RegionCandidate> Function(SourcePhoto)? initialCandidates,
-    Uint8List? placeholder,
-  }) async {
-    var hadCamera = false;
-    _editingPhoto = true;
-    try {
-      // Release the live stream, including a camera still opening, but open
-      // the editor right away: closing the camera can take a moment.
-      hadCamera = _camera.issue == null && !_camera.closed;
-      if (hadCamera) _camera.close();
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => PhotoEditorScreen(
-            photo: photo,
-            placeholder: placeholder,
-            initialCandidates: initialCandidates,
-            addressMode: _settings.value.addressMode,
-            autoHideKinds: _settings.value.autoHideKinds,
-            onSaved: (jpeg) => _thumbnail.show(
-              jpeg.bytes,
-              portrait: jpeg.width <= jpeg.height,
-            ),
-          ),
-        ),
-      );
-    } finally {
-      _editingPhoto = false;
-      final lifecycle = WidgetsBinding.instance.lifecycleState;
-      if (mounted &&
-          (hadCamera || _camera.closed) &&
-          (lifecycle == null || lifecycle == AppLifecycleState.resumed)) {
-        _openCamera();
-      }
+    if (!await _camera.pickElsewhere(_edit) && mounted) {
+      _notify('写真を開けませんでした。別の写真でお試しください。');
     }
   }
 
@@ -255,8 +127,9 @@ class _CameraScreenState extends State<CameraScreen>
 
   @override
   Widget build(BuildContext context) {
-    final controller = _camera.controller;
+    final controller = _camera.preview;
     final issue = _camera.issue;
+    final rotation = _camera.rotation;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -270,8 +143,8 @@ class _CameraScreenState extends State<CameraScreen>
             preview: issue != null
                 ? CameraMessage(
                     issue: issue,
-                    onRetry: _openCamera,
-                    onOpenSettings: _services.systemSettings.open,
+                    onRetry: _camera.openCamera,
+                    onOpenSettings: _camera.openSystemSettings,
                   )
                 : controller == null
                 ? const SizedBox.expand()
@@ -279,7 +152,7 @@ class _CameraScreenState extends State<CameraScreen>
                     fit: StackFit.expand,
                     children: [
                       controller.buildPreview(),
-                      if (_settings.value.showGrid)
+                      if (_camera.settings.showGrid)
                         const IgnorePointer(
                           child: CustomPaint(
                             key: ValueKey('camera-grid'),
@@ -289,7 +162,7 @@ class _CameraScreenState extends State<CameraScreen>
                     ],
                   ),
             topBar: ValueListenableBuilder<int>(
-              valueListenable: _rotation,
+              valueListenable: rotation,
               builder: (context, _, _) => Align(
                 alignment: Alignment.centerRight,
                 child: Padding(
@@ -298,29 +171,27 @@ class _CameraScreenState extends State<CameraScreen>
                     label: '設定',
                     icon: Icons.settings_outlined,
                     size: 44,
-                    turns: _rotation.iconTurns,
-                    onPressed: _isCapturing ? null : _openSettings,
+                    turns: rotation.iconTurns,
+                    onPressed: _camera.busy ? null : _openSettings,
                   ),
                 ),
               ),
             ),
             controls: ValueListenableBuilder<int>(
-              valueListenable: _rotation,
+              valueListenable: rotation,
               builder: (context, _, _) => Row(
                 children: [
                   Expanded(
                     child: Center(
                       child: LibraryButton(
-                        thumbnail: _thumbnail.image,
-                        turns: _rotation.iconTurns,
-                        onPressed: _isCapturing ? null : _openPhoto,
+                        thumbnail: _camera.thumbnail,
+                        turns: rotation.iconTurns,
+                        onPressed: _camera.busy ? null : _openPhoto,
                       ),
                     ),
                   ),
                   ShutterButton(
-                    onPressed: controller != null && !_isCapturing
-                        ? _takePicture
-                        : null,
+                    onPressed: _camera.canTakePicture ? _takePicture : null,
                   ),
                   Expanded(
                     child: Center(
@@ -328,10 +199,10 @@ class _CameraScreenState extends State<CameraScreen>
                         label: 'カメラを切り替える',
                         icon: Icons.cameraswitch_rounded,
                         iconKey: const ValueKey('camera-switch-icon'),
-                        turns: _rotation.iconTurns,
+                        turns: rotation.iconTurns,
                         onPressed:
-                            issue == null && _camera.canSwitch && !_isCapturing
-                            ? _switchCamera
+                            issue == null && _camera.canSwitch && !_camera.busy
+                            ? _camera.switchLens
                             : null,
                       ),
                     ),

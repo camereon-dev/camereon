@@ -12,7 +12,7 @@ import '../../core/detection/region_detector.dart';
 import '../../core/photo/photo_images.dart';
 import '../../services/app_services.dart';
 import '../../ui/glass_photo_chrome.dart';
-import 'photo_editor_controller.dart';
+import 'photo_editor_view_model.dart';
 import 'widgets/brush_loupe.dart';
 import 'widgets/editor_canvas.dart';
 import 'widgets/editor_dock.dart';
@@ -28,7 +28,7 @@ export 'widgets/selection_painter.dart';
 /// with the current tool, two fingers zoom and pan. Every change can be undone
 /// and redone, and nothing is written until the user saves.
 ///
-/// State and outside effects live in [PhotoEditorController]; this widget
+/// State and outside effects live in [PhotoEditorViewModel]; this widget
 /// lays out the parts and reports results (dialogs, messages, haptics).
 class PhotoEditorScreen extends StatefulWidget {
   const PhotoEditorScreen({
@@ -69,15 +69,10 @@ class PhotoEditorScreen extends StatefulWidget {
 
 class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     with WidgetsBindingObserver {
-  late final _services = context.read<AppServices>();
-  late final _editor = PhotoEditorController(
+  late final _editor = PhotoEditorViewModel.of(
+    context.read<AppServices>(),
     photo: widget.photo,
-    processor: _services.processor,
-    saver: _services.saver,
-    sharer: _services.sharer,
-    faceDetector: _services.faces,
-    textDetector: _services.textDetector(widget.addressMode),
-    previewer: _services.previewer(),
+    addressMode: widget.addressMode,
     autoHideKinds: widget.autoHideKinds,
     initialCandidates: widget.initialCandidates,
   );
@@ -297,7 +292,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   Future<void> _openSettings() async {
     // On failure the edited photo stays, and saving can be tried again.
-    await _services.systemSettings.open();
+    await _editor.openSystemSettings();
   }
 
   @override

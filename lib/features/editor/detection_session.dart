@@ -7,10 +7,13 @@ import '../../core/detection/region_detector.dart';
 import '../../core/photo/analysis_pixels.dart';
 import '../../core/photo/hide_region.dart';
 import '../../core/photo/photo_images.dart';
-import 'face_detection_controller.dart';
 
 /// Kinds the text (OCR) detector may contribute to the editor.
 const textKinds = {CandidateKind.address, CandidateKind.phone};
+
+/// Where face detection stands. [interrupted] (the app went to the
+/// background, or the editor closed) and [failed] can be retried.
+enum _Faces { idle, detecting, done, failed, interrupted }
 
 /// Runs face and text detection for one photo and collects their frames.
 ///
@@ -19,21 +22,22 @@ const textKinds = {CandidateKind.address, CandidateKind.phone};
 /// new frame, before listeners are notified.
 class DetectionSession extends ChangeNotifier {
   DetectionSession({
-    required PhotoFaceDetector faceDetector,
-    required RegionDetector textDetector,
+    required this._faceDetector,
+    required this._textDetector,
     required this.onFound,
-  }) : _faces = FaceDetectionController(faceDetector),
-       _text = textDetector {
-    _faces.addListener(_facesChanged);
-  }
+  });
 
-  final FaceDetectionController _faces;
-  final RegionDetector _text;
+  final PhotoFaceDetector _faceDetector;
+  final RegionDetector _textDetector;
   final ValueChanged<RegionCandidate> onFound;
 
   final Map<String, RegionCandidate> _faceFrames = {};
   final List<RegionCandidate> _textFrames = [];
   final Map<CandidateKind, Set<HideRegion>> _seenText = {};
+  var _faces = _Faces.idle;
+  // A cancelled face call still runs natively; a new one waits for it.
+  bool _faceCallRunning = false;
+  int _faceEpoch = 0;
   bool _textRunning = false;
   bool _textFailed = false;
   bool _truncated = false;
@@ -48,16 +52,17 @@ class DetectionSession extends ChangeNotifier {
     ..._textFrames,
   ];
 
-  bool get scanning =>
-      _textRunning || _faces.status == FaceDetectionStatus.detecting;
+  bool get scanning => _textRunning || _faces == _Faces.detecting;
 
   /// A detector failed or was interrupted; some frames may be missing.
   bool get incomplete =>
-      _textFailed ||
-      _faces.status == FaceDetectionStatus.failed ||
-      _faces.status == FaceDetectionStatus.cancelled;
+      _textFailed || _faces == _Faces.failed || _faces == _Faces.interrupted;
 
-  bool get canRetry => !scanning && (_textFailed || _faces.canRetry);
+  bool get canRetry => !scanning && (_textFailed || _canRetryFaces);
+
+  bool get _canRetryFaces =>
+      !_faceCallRunning &&
+      (_faces == _Faces.failed || _faces == _Faces.interrupted);
 
   /// The text detector stopped at its limit; not every frame is shown.
   bool get truncated => _truncated;
@@ -76,12 +81,15 @@ class DetectionSession extends ChangeNotifier {
   void start(SourcePhoto photo, {required bool active}) {
     if (_started || _disposed) return;
     if (!active) {
-      _faces.markDeferred();
+      if (_faces == _Faces.idle) {
+        _faces = _Faces.interrupted;
+        notifyListeners();
+      }
       return;
     }
     _started = true;
     _photo = photo;
-    unawaited(_faces.detect(photo));
+    unawaited(_detectFaces(photo));
     unawaited(_detectText(photo));
   }
 
@@ -89,33 +97,57 @@ class DetectionSession extends ChangeNotifier {
   void retry(SourcePhoto photo) {
     if (!canRetry) return;
     _photo = photo;
-    if (_faces.canRetry) unawaited(_faces.detect(photo));
+    if (_canRetryFaces) unawaited(_detectFaces(photo));
     unawaited(_detectText(photo));
   }
 
   /// Face detection stops (it can be retried); late text results are dropped.
   void cancel() {
-    _faces.cancel();
+    _interruptFaces();
     _epoch++;
   }
 
   /// Face detection cannot run in the background; it is retried on return.
-  void pause() => _faces.cancel();
+  void pause() => _interruptFaces();
 
-  void _facesChanged() {
-    if (_disposed) return;
-    for (final face in _faces.candidates) {
-      _faceFrames.putIfAbsent(face.id, () {
-        final frame = RegionCandidate(
-          kind: CandidateKind.face,
-          region: face.region,
-        );
-        onFound(frame);
-        return frame;
-      });
-    }
+  void _interruptFaces() {
+    if (_disposed || _faces != _Faces.detecting) return;
+    _faceEpoch++;
+    _faces = _Faces.interrupted;
     _releasePixelsWhenIdle();
     notifyListeners();
+  }
+
+  Future<void> _detectFaces(SourcePhoto photo) async {
+    if (_disposed || _faceCallRunning) return;
+    final epoch = ++_faceEpoch;
+    _faceCallRunning = true;
+    _faces = _Faces.detecting;
+    notifyListeners();
+    try {
+      final found = await _faceDetector.detect(photo);
+      if (_disposed || epoch != _faceEpoch) return;
+      for (final face in found) {
+        _faceFrames.putIfAbsent(face.id, () {
+          final frame = RegionCandidate(
+            kind: CandidateKind.face,
+            region: face.region,
+          );
+          onFound(frame);
+          return frame;
+        });
+      }
+      _faces = _Faces.done;
+    } catch (_) {
+      if (_disposed || epoch != _faceEpoch) return;
+      _faces = _Faces.failed;
+    } finally {
+      _faceCallRunning = false;
+      if (!_disposed) {
+        _releasePixelsWhenIdle();
+        notifyListeners();
+      }
+    }
   }
 
   /// Both detectors share one decoded copy of the photo; free it once
@@ -132,7 +164,7 @@ class DetectionSession extends ChangeNotifier {
     _textFailed = false;
     notifyListeners();
     try {
-      final result = await _text.detect(photo);
+      final result = await _textDetector.detect(photo);
       if (_disposed || epoch != _epoch) return;
       for (final candidate in result.candidates) {
         if (!textKinds.contains(candidate.kind)) continue;
@@ -170,8 +202,7 @@ class DetectionSession extends ChangeNotifier {
     _epoch++;
     final photo = _photo;
     if (photo != null) releaseAnalysisPixels(photo);
-    _faces.removeListener(_facesChanged);
-    _faces.dispose();
+    _faceEpoch++;
     super.dispose();
   }
 }

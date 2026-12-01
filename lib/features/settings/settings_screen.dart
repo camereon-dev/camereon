@@ -1,19 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../ui/app_version.dart';
 import '../../core/detection/address_detection_mode.dart';
-import '../../core/detection/place_name_dictionary.dart';
-import '../../ui/glass_photo_chrome.dart';
 import '../../core/settings/app_settings.dart';
 import '../../repositories/settings_repository.dart';
+import '../../ui/app_version.dart';
+import '../../ui/glass_photo_chrome.dart';
+import 'settings_view_model.dart';
 
 /// Changes apply as soon as they are made; there is nothing to confirm.
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, this.onOpenSample});
 
   /// Opens the bundled sample photo in the editor, after leaving settings.
   final VoidCallback? onOpenSample;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late final _settings = SettingsViewModel(context.read<SettingsRepository>());
+
+  @override
+  void dispose() {
+    _settings.dispose();
+    super.dispose();
+  }
 
   static Widget _resolutionTile(CameraResolution resolution) {
     final (title, note) = switch (resolution) {
@@ -31,18 +44,14 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.read<SettingsRepository>();
-    // Callbacks read the live value: two quick taps must not undo each other.
-    void update(AppSettings Function(AppSettings) change) =>
-        settings.update(change(settings.value));
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(backgroundColor: Colors.black, title: const Text('設定')),
-      body: ValueListenableBuilder<AppSettings>(
-        valueListenable: settings,
-        builder: (context, current, _) => Column(
+      body: ListenableBuilder(
+        listenable: _settings,
+        builder: (context, _) => Column(
           children: [
-            if (settings.saveFailed)
+            if (_settings.saveFailed)
               MaterialBanner(
                 content: Semantics(
                   liveRegion: true,
@@ -50,7 +59,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 actions: [
                   TextButton(
-                    onPressed: settings.retrySave,
+                    onPressed: _settings.retrySave,
                     child: const Text('再試行'),
                   ),
                 ],
@@ -62,12 +71,12 @@ class SettingsScreen extends StatelessWidget {
                   const _Heading('自動で隠す'),
                   ListTile(
                     title: const Text('住所'),
-                    subtitle: Text(current.addressMode.label),
+                    subtitle: Text(_settings.current.addressMode.label),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) =>
-                            _AddressSettingsScreen(settings: settings),
+                            _AddressSettingsScreen(settings: _settings),
                       ),
                     ),
                   ),
@@ -75,9 +84,8 @@ class SettingsScreen extends StatelessWidget {
                     SwitchListTile(
                       key: ValueKey('auto-hide-${kind.name}'),
                       title: Text(kind.label),
-                      value: current.autoHideKinds.contains(kind),
-                      onChanged: (hide) =>
-                          update((s) => s.withAutoHide(kind, hide)),
+                      value: _settings.current.autoHideKinds.contains(kind),
+                      onChanged: (hide) => _settings.setAutoHide(kind, hide),
                     ),
                   const _Heading('カメラ'),
                   const _Heading(
@@ -86,10 +94,10 @@ class SettingsScreen extends StatelessWidget {
                     note: '端末が対応していない場合は、近い解像度で撮影します。',
                   ),
                   RadioGroup<CameraResolution>(
-                    groupValue: current.resolution,
+                    groupValue: _settings.current.resolution,
                     onChanged: (resolution) {
                       if (resolution == null) return;
-                      update((s) => s.copyWith(resolution: resolution));
+                      _settings.setResolution(resolution);
                     },
                     child: Column(
                       children: [
@@ -102,12 +110,11 @@ class SettingsScreen extends StatelessWidget {
                     key: const ValueKey('camera-grid-setting'),
                     title: const Text('グリッド'),
                     subtitle: const Text('プレビューに縦横3分割の線を表示します'),
-                    value: current.showGrid,
-                    onChanged: (show) =>
-                        update((s) => s.copyWith(showGrid: show)),
+                    value: _settings.current.showGrid,
+                    onChanged: _settings.setShowGrid,
                   ),
                   const _Heading('アプリ情報'),
-                  if (onOpenSample case final open?)
+                  if (widget.onOpenSample case final open?)
                     ListTile(
                       key: const ValueKey('open-sample'),
                       title: const Text('サンプルで試す'),
@@ -122,7 +129,7 @@ class SettingsScreen extends StatelessWidget {
                     title: const Text('データ出典・ライセンス'),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () {
-                      PlaceNameDictionary.registerLicense();
+                      _settings.prepareLicenses();
                       showLicensePage(
                         context: context,
                         applicationName: 'camereon',
@@ -199,20 +206,18 @@ extension on AddressDetectionMode {
 
 class _AddressSettingsScreen extends StatelessWidget {
   const _AddressSettingsScreen({required this.settings});
-  final SettingsRepository settings;
+  final SettingsViewModel settings;
 
   @override
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     appBar: AppBar(backgroundColor: Colors.black, title: const Text('住所')),
-    body: ValueListenableBuilder<AppSettings>(
-      valueListenable: settings,
-      builder: (_, current, _) => RadioGroup<AddressDetectionMode>(
-        groupValue: current.addressMode,
+    body: ListenableBuilder(
+      listenable: settings,
+      builder: (_, _) => RadioGroup<AddressDetectionMode>(
+        groupValue: settings.current.addressMode,
         onChanged: (mode) {
-          if (mode != null) {
-            settings.update(settings.value.copyWith(addressMode: mode));
-          }
+          if (mode != null) settings.setAddressMode(mode);
         },
         child: ListView(
           children: [

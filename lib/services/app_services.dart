@@ -8,23 +8,28 @@ import '../core/photo/frosted_preview.dart';
 import '../core/photo/photo_processor.dart';
 import '../core/photo/photo_saver.dart';
 import '../core/photo/photo_sharer.dart';
+import '../core/settings/app_settings.dart';
 import 'app_info.dart';
+import 'camera_session.dart';
+import 'device_rotation.dart';
 import 'face_detector.dart';
 import 'photo_library.dart';
 import 'photo_picker.dart';
 import 'photo_saver.dart';
 import 'photo_sharer.dart';
+import 'sample_photo.dart';
 import 'system_settings.dart';
 import 'text_recognizer.dart';
 
-/// Everything the screens use to reach the platform or to process photos, in
-/// one place. `main` builds the real ones and `AppScope` hands them to every
-/// screen; tests replace what they exercise.
-///
-/// The camera itself is the exception: CameraSession (features/camera) owns
-/// the camera plugin.
+/// Every service: everything the app uses to reach the platform or to
+/// process photos, in one place. `main` builds the real ones and `AppScope`
+/// hands them to every screen, which passes them to its ViewModel; tests
+/// replace what they exercise.
 class AppServices {
   AppServices({
+    CameraSession Function({required CameraResolution resolution})? camera,
+    DeviceRotation Function()? rotation,
+    SamplePhoto? sample,
     PhotoPicker? picker,
     PhotoLibrary? library,
     PhotoSaver? saver,
@@ -36,7 +41,10 @@ class AppServices {
     FrostedPreviewer Function()? previewer,
     SystemSettings? systemSettings,
     AppInfo? appInfo,
-  }) : picker = picker ?? const PhotoPicker(),
+  }) : camera = camera ?? CameraSession.new,
+       rotation = rotation ?? DeviceRotation.new,
+       sample = sample ?? const SamplePhoto(),
+       picker = picker ?? const PhotoPicker(),
        library = library ?? PhotoLibrary(),
        saver = saver ?? PlatformPhotoSaver(),
        sharer = sharer ?? PlatformPhotoSharer(),
@@ -46,6 +54,13 @@ class AppServices {
        previewer = previewer ?? FrostedPreviewer.new,
        systemSettings = systemSettings ?? const SystemSettings(),
        appInfo = appInfo ?? const AppInfo();
+
+  /// A new live camera for the camera screen; it holds the open camera.
+  final CameraSession Function({required CameraResolution resolution}) camera;
+
+  /// How the phone is held, for each camera screen; it listens to the sensor.
+  final DeviceRotation Function() rotation;
+  final SamplePhoto sample;
 
   /// The system picker, when the app may not list the library.
   final PhotoPicker picker;

@@ -10,33 +10,36 @@ import '../../core/detection/region_detector.dart';
 import '../../core/photo/frosted_preview.dart';
 import '../../core/photo/hide_region.dart';
 import '../../core/photo/photo_images.dart';
-import '../../core/photo/photo_processing_exception.dart';
-import '../../core/photo/photo_processor.dart';
-import '../../core/photo/photo_saver.dart';
 import '../../core/photo/photo_sharer.dart';
+import '../../core/detection/address_detection_mode.dart';
+import '../../services/app_services.dart';
+import '../../services/system_settings.dart';
+import '../../usecases/load_photo.dart';
+import '../../usecases/save_redacted_photo.dart';
 import 'detection_session.dart';
 import 'frosted_patch_cache.dart';
 import 'mask_history.dart';
 
-/// How a save attempt ended, for the screen to report.
-enum SaveOutcome { saved, processingFailed, permissionDenied, failed }
+export '../../usecases/save_redacted_photo.dart' show SaveOutcome;
 
-/// Everything the editor knows about one photo: loading it, the detected
-/// frames, the user's masks with undo and redo, and saving and sharing.
+/// The editor's ViewModel: everything it knows about one photo. Loading it,
+/// the detected frames, the user's masks with undo and redo, and saving and
+/// sharing.
 ///
-/// It has no widgets and no BuildContext. All outside effects go through the
-/// injected [PhotoProcessor], [PhotoSaver], [PhotoSharer] and detectors, so
-/// the screen only draws this state and reports results to the user.
-class PhotoEditorController extends ChangeNotifier {
-  PhotoEditorController({
+/// It has no widgets and no BuildContext. Procedures go through the
+/// [LoadPhoto] and [SaveRedactedPhoto] use cases and the injected services,
+/// so the screen only draws this state and reports results to the user.
+class PhotoEditorViewModel extends ChangeNotifier {
+  PhotoEditorViewModel({
     required this.photo,
-    required this._processor,
-    required this._saver,
+    required this._loadPhoto,
+    required this._savePhoto,
     required this._sharer,
     required PhotoFaceDetector faceDetector,
     required RegionDetector textDetector,
     required FrostedPreviewer previewer,
     required this._autoHideKinds,
+    this._systemSettings = const SystemSettings(),
     this._initialCandidates,
   }) : _patches = FrostedPatchCache(previewer) {
     _detection = DetectionSession(
@@ -47,11 +50,32 @@ class PhotoEditorController extends ChangeNotifier {
     _patches.addListener(notifyListeners);
   }
 
+  /// Builds the ViewModel for [photo] from the app's services.
+  factory PhotoEditorViewModel.of(
+    AppServices services, {
+    required XFile photo,
+    required AddressDetectionMode addressMode,
+    required Set<CandidateKind> autoHideKinds,
+    List<RegionCandidate> Function(SourcePhoto)? initialCandidates,
+  }) => PhotoEditorViewModel(
+    photo: photo,
+    loadPhoto: LoadPhoto(services.processor),
+    savePhoto: SaveRedactedPhoto(services.processor, services.saver),
+    sharer: services.sharer,
+    faceDetector: services.faces,
+    textDetector: services.textDetector(addressMode),
+    previewer: services.previewer(),
+    autoHideKinds: autoHideKinds,
+    systemSettings: services.systemSettings,
+    initialCandidates: initialCandidates,
+  );
+
   final XFile photo;
-  final PhotoProcessor _processor;
-  final PhotoSaver _saver;
+  final LoadPhoto _loadPhoto;
+  final SaveRedactedPhoto _savePhoto;
   final PhotoSharer _sharer;
   final Set<CandidateKind> _autoHideKinds;
+  final SystemSettings _systemSettings;
   final List<RegionCandidate> Function(SourcePhoto)? _initialCandidates;
   final FrostedPatchCache _patches;
   late final DetectionSession _detection;
@@ -106,30 +130,25 @@ class PhotoEditorController extends ChangeNotifier {
     _busy = true;
     _loadError = null;
     notifyListeners();
-    try {
-      final source = await _processor.normalize(await photo.readAsBytes());
-      if (_disposed) return;
-      final initial = (_initialCandidates?.call(source) ?? const [])
-          .where((c) => textKinds.contains(c.kind))
-          .toList();
-      _source = source;
-      _detection.seed(initial);
-      _history.reset(initial.where(_shouldHide));
-      _patches.update(regions);
-      unawaited(_patches.load(source));
-    } catch (error) {
-      if (_disposed) return;
-      _loadError =
-          error is PhotoProcessingException &&
-              error.reason == PhotoProcessingFailure.imageTooLarge
-          ? '写真のサイズが対応上限を超えています'
-          : '写真を読み込めませんでした';
-    } finally {
-      if (!_disposed) {
-        _busy = false;
-        notifyListeners();
-      }
+    final result = await _loadPhoto(photo.readAsBytes);
+    if (_disposed) return;
+    switch (result) {
+      case PhotoLoaded(photo: final source):
+        final initial = (_initialCandidates?.call(source) ?? const [])
+            .where((c) => textKinds.contains(c.kind))
+            .toList();
+        _source = source;
+        _detection.seed(initial);
+        _history.reset(initial.where(_shouldHide));
+        _patches.update(regions);
+        unawaited(_patches.load(source));
+      case PhotoLoadFailed(reason: LoadFailure.tooLarge):
+        _loadError = '写真のサイズが対応上限を超えています';
+      case PhotoLoadFailed():
+        _loadError = '写真を読み込めませんでした';
     }
+    _busy = false;
+    notifyListeners();
   }
 
   /// Starts detection once the photo is loaded; while the app is in the
@@ -208,32 +227,12 @@ class PhotoEditorController extends ChangeNotifier {
     if (!canSave || source == null) return null;
     _busy = true;
     notifyListeners();
-    final RedactedJpeg jpeg;
-    try {
-      jpeg = await _processor.redact(source, List.of(regions));
-    } catch (_) {
-      if (!_disposed) {
-        _busy = false;
-        notifyListeners();
-      }
-      return SaveOutcome.processingFailed;
-    }
-    SaveResult result;
-    try {
-      result = await _saver.save(jpeg);
-    } catch (_) {
-      result = const SaveFailed(SaveFailureReason.failed);
-    }
+    final (:outcome, :jpeg) = await _savePhoto(source, List.of(regions));
     if (_disposed) return null;
     _busy = false;
-    if (result is SaveSucceeded) _savedJpeg = jpeg;
+    if (jpeg != null) _savedJpeg = jpeg;
     notifyListeners();
-    return switch (result) {
-      SaveSucceeded() => SaveOutcome.saved,
-      SaveFailed(reason: SaveFailureReason.permissionDenied) =>
-        SaveOutcome.permissionDenied,
-      SaveFailed() => SaveOutcome.failed,
-    };
+    return outcome;
   }
 
   /// The saved photo, for [SaveOutcome.saved] listeners.
@@ -247,6 +246,9 @@ class PhotoEditorController extends ChangeNotifier {
   }
 
   Future<bool> openSaved() => _sharer.open();
+
+  /// The app's page in the system settings, when saving needs a permission.
+  Future<void> openSystemSettings() => _systemSettings.open();
 
   @override
   void dispose() {
