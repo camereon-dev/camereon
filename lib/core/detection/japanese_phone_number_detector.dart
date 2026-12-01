@@ -3,6 +3,8 @@ import 'dart:ui';
 
 import '../photo/hide_region.dart';
 import 'region_detector.dart';
+import 'src/financial_numbers.dart';
+import 'src/number_line.dart';
 
 /// The existing OCR supplies these glyphs; no extra native OCR call is made.
 typedef PhoneGlyph = ({String text, Rect bounds});
@@ -20,7 +22,6 @@ class PhoneNumberCandidate extends RegionCandidate {
 final _numbers = RegExp(
   r'(?:\+[0-9Oo]|\([0-9Oo]|[0-9Oo])(?:[0-9Oo ()-]*[0-9Oo])?',
 );
-typedef _PhoneLine = ({String text, List<Rect?> positions, Rect bounds});
 const _phoneLabels = r'電話番号|携帯電話|携帯番号|電話|携帯|TEL(?:EPHONE)?|PHONE|連絡先';
 final _phoneLabel = RegExp(
   '(?:$_phoneLabels)(?:は)?[ :：.]*\$',
@@ -30,19 +31,8 @@ final _labelOnly = RegExp(
   '^[ ]*(?:$_phoneLabels)[ :：.]*\$',
   caseSensitive: false,
 );
-final _word = RegExp(r'[0-9A-Za-z+@\-]');
-final _date = RegExp(r'^(?:19|20)[0-9]{2}-?[0-9]{2}-?[0-9]{2}$');
 final _fixedLine = RegExp(r'^[0Oo][36][ -]+[0-9Oo]{4}[ -]+[0-9Oo]{4}$');
 final _numberPunctuation = RegExp(r'^[ ()-]*$');
-// The shared normalization maps the long vowel mark in カード to a hyphen.
-final _financialLabel = RegExp(
-  r'(?<![A-Za-z0-9@])(?:(?<card>(?:クレジット *)?カ-ド *(?:会員 *)?(?:番号|No\.?)|'
-  r'(?:CREDIT +)?CARD *(?:NUMBER|NO\.?|#))|'
-  r'口座 *(?:番号|No\.?)|ACCOUNT *(?:NUMBER|NO\.?|#))[ :\t]*',
-  caseSensitive: false,
-);
-final _financialDigits = RegExp(r'[0-9Oo]+(?:[ -]+[0-9Oo]+(?![A-Za-z0-9@]))*');
-final _amountSuffix = RegExp(r'^ *(?:円|%|件|人)');
 
 String _normalize(String text) => String.fromCharCodes([
   for (final unit in text.codeUnits)
@@ -56,7 +46,7 @@ String _normalize(String text) => String.fromCharCodes([
       unit,
 ]);
 
-_PhoneLine _line(List<PhoneGlyph> glyphs) {
+NumberLine _line(List<PhoneGlyph> glyphs) {
   final text = StringBuffer();
   final positions = <Rect?>[];
   Rect? previous;
@@ -68,7 +58,7 @@ _PhoneLine _line(List<PhoneGlyph> glyphs) {
     if (previous != null) {
       final height = math.max(r.height, previous.height);
       final gap = r.left - previous.right;
-      if (!_sameRow(previous, r) || gap > height) {
+      if (!sameRow(previous, r) || gap > height) {
         text.write('\t');
         positions.add(null);
       } else if (gap > height * .55) {
@@ -90,46 +80,23 @@ _PhoneLine _line(List<PhoneGlyph> glyphs) {
   );
 }
 
-String? _numberDigits(String raw) {
-  // Correct O/o only inside number-like runs, never in the source OCR text.
-  if (!RegExp(r'[0-9]').hasMatch(raw)) return null;
-  final digits = raw
-      .replaceAll(RegExp(r'[Oo]'), '0')
-      .replaceAll(RegExp(r'[+ ()\-]'), '');
-  return RegExp(r'^[0-9]+$').hasMatch(digits) ? digits : null;
-}
-
-bool _sameRow(Rect a, Rect b) =>
-    math.min(a.bottom, b.bottom) - math.max(a.top, b.top) >=
-    math.min(a.height, b.height) * .5;
-
-Rect? _rangeBounds(_PhoneLine line, int start, int end) {
-  Rect? box;
-  for (final position in line.positions.sublist(start, end)) {
-    if (position != null) {
-      box = box == null ? position : box.expandToInclude(position);
-    }
-  }
-  return box;
-}
-
 bool _nearby(Rect a, Rect b) =>
-    _sameRow(a, b) &&
+    sameRow(a, b) &&
     b.left >= a.right - 2 &&
     b.left - a.right <= math.max(a.height, b.height);
 
 typedef _Fragment = ({String raw, String digits, Rect bounds});
-typedef _JoinableLine = ({_PhoneLine line, _Fragment? head, _Fragment? tail});
+typedef _JoinableLine = ({NumberLine line, _Fragment? head, _Fragment? tail});
 
-_Fragment? _fragment(_PhoneLine line, RegExpMatch match) {
+_Fragment? _fragment(NumberLine line, RegExpMatch match) {
   final raw = match.group(0)!;
-  final digits = _numberDigits(raw);
-  final bounds = _rangeBounds(line, match.start, match.end);
+  final digits = numberDigits(raw);
+  final bounds = rangeBounds(line, match.start, match.end);
   if (digits == null || bounds == null) return null;
   return (raw: raw, digits: digits, bounds: bounds);
 }
 
-_JoinableLine _joinable(_PhoneLine line) {
+_JoinableLine _joinable(NumberLine line) {
   final matches = _numbers.allMatches(line.text).toList();
   if (matches.isEmpty) return (line: line, head: null, tail: null);
   final first = matches.first;
@@ -169,9 +136,9 @@ _JoinableLine? _join(_JoinableLine left, _JoinableLine right) {
 
 // OCR may return parts of one printed row as separate observations. Cache the
 // edge fragments so each nearby-line comparison avoids rescanning the text.
-List<_PhoneLine> _joinNearbyLines(List<_PhoneLine> lines) {
+List<NumberLine> _joinNearbyLines(List<NumberLine> lines) {
   final edges = lines.map(_joinable).toList();
-  final joined = <_PhoneLine>[];
+  final joined = <NumberLine>[];
   final consumed = <int>{};
   for (var i = 0; i < edges.length; i++) {
     if (consumed.contains(i)) continue;
@@ -179,7 +146,7 @@ List<_PhoneLine> _joinNearbyLines(List<_PhoneLine> lines) {
     for (var j = i + 1; j < edges.length; j++) {
       if (consumed.contains(j)) continue;
       final other = edges[j];
-      if (!_sameRow(current.line.bounds, other.line.bounds)) continue;
+      if (!sameRow(current.line.bounds, other.line.bounds)) continue;
       final merged = _join(current, other) ?? _join(other, current);
       if (merged == null) continue;
       current = merged;
@@ -192,43 +159,23 @@ List<_PhoneLine> _joinNearbyLines(List<_PhoneLine> lines) {
   return joined;
 }
 
-bool _isSplitCardNumber(String raw) {
-  if (!raw.contains(' ') ||
-      _financialDigits.matchAsPrefix(raw)?.end != raw.length) {
-    return false;
-  }
-  final number = _numberDigits(raw);
-  if (number == null || number.length < 14 || number.length > 19) return false;
-  // A valid check digit supports joining unusually short OCR fragments.
-  var sum = 0;
-  for (final (i, unit) in number.codeUnits.reversed.indexed) {
-    var digit = unit - 0x30;
-    if (i.isOdd) {
-      digit *= 2;
-      if (digit > 9) digit -= 9;
-    }
-    sum += digit;
-  }
-  return sum % 10 == 0;
-}
-
 // Spaces join nearby chunks of 3+ digits, with exceptions for +81, 03/06
 // fixed-line notation, and card numbers with a valid check digit.
-String _numberText(_PhoneLine line) {
+String _numberText(NumberLine line) {
   final units = line.text.codeUnits.toList();
   final shortChunkRuns = _numbers.allMatches(line.text).where((match) {
     final raw = match.group(0)!;
     return _fixedLine.hasMatch(raw) ||
-        (raw.startsWith('+81') && (_numberDigits(raw)?.length ?? 0) >= 11) ||
-        _isSplitCardNumber(raw);
+        (raw.startsWith('+81') && (numberDigits(raw)?.length ?? 0) >= 11) ||
+        isSplitCardNumber(raw);
   }).toList();
   for (final gap in RegExp(r' +').allMatches(line.text)) {
     final before = RegExp(r'[0-9Oo]+$')
         .firstMatch(line.text.substring(0, gap.start));
     final after = RegExp(r'^[0-9Oo]+').firstMatch(line.text.substring(gap.end));
     if (before == null || after == null) continue;
-    final a = _rangeBounds(line, before.start, gap.start);
-    final b = _rangeBounds(line, gap.end, gap.end + after.end);
+    final a = rangeBounds(line, before.start, gap.start);
+    final b = rangeBounds(line, gap.end, gap.end + after.end);
     final allowShortChunk = shortChunkRuns.any(
       (run) => run.start <= gap.start && run.end >= gap.end,
     );
@@ -253,68 +200,15 @@ bool _automaticallyMaskNumber(String number) {
   return RegExp(r'^0(?:50|60|70|80|90)[0-9]{4,5}$').hasMatch(number);
 }
 
-bool _nearFinancialLabel(Rect label, Rect value) {
-  final reach = math.max(24, label.height * 2);
-  if (_sameRow(label, value)) {
-    final gap = value.left - label.right;
-    return gap >= -2 && gap <= reach;
-  }
-  final gap = value.top - label.bottom;
-  return gap >= -2 && gap <= reach && (value.left - label.left).abs() <= reach;
-}
-
-bool _matchesFinancialField(RegExpMatch label, Match value) {
-  final suffix = value.input.substring(value.end);
-  if (suffix.isNotEmpty && _word.hasMatch(suffix[0])) return false;
-  final raw = value.group(0)!;
-  final length = _numberDigits(raw)?.length ?? 0;
-  if (label.namedGroup('card') != null) return length >= 14 && length <= 19;
-  return length >= 5 &&
-      length <= 8 &&
-      !(raw.contains('-') && _date.hasMatch(raw)) &&
-      !_amountSuffix.hasMatch(suffix);
-}
-
 typedef _NumberMatch = ({Match match, bool financial});
-typedef _FinancialLabel = ({RegExpMatch match, Rect bounds});
 
+/// Labelled card and bank-account numbers first, then the other number runs
+/// that they do not already cover.
 Iterable<_NumberMatch> _numberMatches(
-  _PhoneLine line,
-  List<_FinancialLabel> standaloneLabels,
+  NumberLine line,
+  FinancialNumbers financialNumbers,
 ) sync* {
-  final financial = <Match>[];
-  for (final label in _financialLabel.allMatches(line.text)) {
-    final value = _financialDigits.matchAsPrefix(line.text, label.end);
-    if (value == null || !_matchesFinancialField(label, value)) continue;
-    if (label.group(0)!.contains('\t')) {
-      final labelBounds = _rangeBounds(line, label.start, label.end);
-      final valueBounds = _rangeBounds(line, value.start, value.end);
-      if (labelBounds == null ||
-          valueBounds == null ||
-          !_nearFinancialLabel(labelBounds, valueBounds)) {
-        continue;
-      }
-    }
-    financial.add(value);
-  }
-
-  // Vision and ML Kit can report the label and value as separate observations.
-  final offset = line.text.length - line.text.trimLeft().length;
-  final leadingValue = standaloneLabels.isEmpty
-      ? null
-      : _financialDigits.matchAsPrefix(line.text, offset);
-  if (leadingValue != null) {
-    final bounds = _rangeBounds(line, leadingValue.start, leadingValue.end);
-    if (bounds != null &&
-        standaloneLabels.any(
-          (label) =>
-              _nearFinancialLabel(label.bounds, bounds) &&
-              _matchesFinancialField(label.match, leadingValue),
-        )) {
-      financial.add(leadingValue);
-    }
-  }
-
+  final financial = financialNumbers.valuesIn(line);
   for (final match in financial) {
     yield (match: match, financial: true);
   }
@@ -337,31 +231,25 @@ List<PhoneNumberCandidate> japanesePhoneNumberCandidates(
 ) {
   final result = <PhoneNumberCandidate>[];
   final prepared = _joinNearbyLines(lines.map(_line).toList());
-  final standaloneLabels = <_FinancialLabel>[
-    for (final line in prepared)
-      for (final match in _financialLabel.allMatches(line.text))
-        if (line.text.substring(0, match.start).trim().isEmpty &&
-            line.text.substring(match.end).trim().isEmpty)
-          (match: match, bounds: line.bounds),
-  ];
+  final financialNumbers = FinancialNumbers(prepared);
   for (var lineIndex = 0; lineIndex < prepared.length; lineIndex++) {
     final line = prepared[lineIndex];
-    for (final (:match, :financial) in _numberMatches(line, standaloneLabels)) {
+    for (final (:match, :financial) in _numberMatches(line, financialNumbers)) {
       final prefix = line.text.substring(0, match.start);
       final sameLineLabel = _phoneLabel.hasMatch(prefix.split('\t').last);
       if (match.start > 0 &&
-          _word.hasMatch(line.text[match.start - 1]) &&
+          wordChar.hasMatch(line.text[match.start - 1]) &&
           !sameLineLabel &&
           !financial) {
         continue;
       }
       if (match.end < line.text.length &&
-          _word.hasMatch(line.text[match.end])) {
+          wordChar.hasMatch(line.text[match.end])) {
         continue;
       }
-      final number = _numberDigits(match.group(0)!);
+      final number = numberDigits(match.group(0)!);
       if (number == null) continue;
-      final box = _rangeBounds(line, match.start, match.end);
+      final box = rangeBounds(line, match.start, match.end);
       if (box == null) continue;
       var labelled = sameLineLabel;
       if (!labelled && lineIndex > 0) {
@@ -381,7 +269,7 @@ List<PhoneNumberCandidate> japanesePhoneNumberCandidates(
           labelled &&
           !match.group(0)!.startsWith('+') &&
           RegExp(r'^[1-9][0-9]{6,7}$').hasMatch(number) &&
-          !_date.hasMatch(match.group(0)!.replaceAll(' ', ''));
+          !dateLike.hasMatch(match.group(0)!.replaceAll(' ', ''));
       if (!complete && !local) continue;
       final region = HideRegion.fromRect(
         box.inflate(math.max(2, box.height * .15)),
