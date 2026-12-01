@@ -181,6 +181,75 @@ void main() {
     expect(found.map((c) => c.kind), [CandidateKind.face]);
   });
 
+  test('face detection stopped in the background restarts on return', () async {
+    final faces = _PendingFaces();
+    final session = DetectionSession(
+      faceDetector: faces,
+      textDetector: Texts(),
+      onFound: (_) {},
+    );
+    addTearDown(session.dispose);
+    session.start(photo, active: true);
+    await pumpEventQueue();
+    session.pause();
+    faces.pending.complete([]);
+    await pumpEventQueue();
+    expect(session.incomplete, isTrue);
+
+    faces.pending = Completer();
+    session.start(photo, active: true);
+    expect(faces.calls, 2);
+    faces.pending.complete([]);
+    await pumpEventQueue();
+    expect(session.incomplete, isFalse);
+  });
+
+  test('returning before the stopped call ends restarts it after', () async {
+    final faces = _PendingFaces();
+    final session = DetectionSession(
+      faceDetector: faces,
+      textDetector: Texts(),
+      onFound: (_) {},
+    );
+    addTearDown(session.dispose);
+    session.start(photo, active: true);
+    await pumpEventQueue();
+    final stopped = faces.pending;
+    session.pause();
+    faces.pending = Completer();
+    session.start(photo, active: true);
+    expect(faces.calls, 1, reason: 'the native call is still running');
+    stopped.complete([]);
+    await pumpEventQueue();
+    expect(faces.calls, 2);
+    expect(session.scanning, isTrue);
+
+    // Closing the editor drops a restart that is still waiting.
+    session.pause();
+    final again = faces.pending;
+    session.start(photo, active: true);
+    session.cancel();
+    again.complete([]);
+    await pumpEventQueue();
+    expect(faces.calls, 2);
+  });
+
+  test('a failed face call waits for the retry button', () async {
+    final faces = _PendingFaces();
+    final session = DetectionSession(
+      faceDetector: faces,
+      textDetector: Texts(),
+      onFound: (_) {},
+    );
+    addTearDown(session.dispose);
+    session.start(photo, active: true);
+    faces.pending.completeError(StateError('native failure'));
+    await pumpEventQueue();
+    session.start(photo, active: true);
+    expect(faces.calls, 1);
+    expect(session.canRetry, isTrue);
+  });
+
   test('a native error after dispose is ignored', () async {
     final faces = _PendingFaces();
     final session = DetectionSession(

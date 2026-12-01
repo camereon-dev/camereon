@@ -74,5 +74,4 @@ late final _camera = CameraViewModel.of(
 2. 入力写真を `PhotoInput`（読む・後始末する）として表し、一時ファイルを消すかどうかを入口ごとに決める。今は `XFile.path` が空でなければ消す、という暗黙の約束に頼っている。
 3. `dart:io`・`rootBundle`・camera プラグインを `services/` 以外で使わないようにし、`test/architecture_test.dart` で検査する。残り: `PhotoEditorViewModel` が一時ファイルを `dart:io` で消す（2 と一緒に直す）、ViewModel が camera プラグインの型（`XFile`・`CameraController`）を使う、地名辞書（1）。
 4. カメラ画面の View が、画面遷移のために編集・設定画面の View を import している。ViewModel どうしの依存はない。画面が増えたら遷移を1か所にまとめる。
-5. 編集画面は通知シェードを引いただけ（inactive）でも顔検出を止め、戻っても自動で再開しない。止めるのはバックグラウンド（paused・hidden）のときだけにし、再試行は失敗した検出だけにする。
-6. ロジックを Widget テストで確かめているテストが残っている（`address_only_editor_test.dart`・`automatic_detection_interaction_test.dart`・`captured_photo_screen_test.dart`・`capture_editor_flow_test.dart`・`camera_screen_test.dart` の一部）。ViewModel のテストに移し、Widget テストは表示と操作だけにする。手本は `auto_hide_setting_editor_test.dart`・`phone_number_editor_test.dart` を `test/features/editor/photo_editor_view_model_test.dart` に移した変更。
+5. ロジックを Widget テストで確かめているテストが残っている（`address_only_editor_test.dart`・`automatic_detection_interaction_test.dart`・`captured_photo_screen_test.dart`・`capture_editor_flow_test.dart`・`camera_screen_test.dart` の一部）。ViewModel のテストに移し、Widget テストは表示と操作だけにする。手本は `auto_hide_setting_editor_test.dart`・`phone_number_editor_test.dart` を `test/features/editor/photo_editor_view_model_test.dart` に移した変更。

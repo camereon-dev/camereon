@@ -93,8 +93,17 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) _editor.pauseDetection();
-    if (state == AppLifecycleState.resumed) _startDetection();
+    switch (state) {
+      // 通知を引き出しただけ（inactive）では止めない。裏に回ったときだけ止める
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+        _editor.pauseDetection();
+      case AppLifecycleState.resumed:
+        _startDetection();
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
+    }
   }
 
   @override
