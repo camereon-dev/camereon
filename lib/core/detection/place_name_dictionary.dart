@@ -102,18 +102,27 @@ class PlaceNameDictionary {
     return null;
   }
 
-  bool _terminal(int node) =>
-      _data.getUint16(16 + node * 8 + 6, Endian.little) != 0;
+  // Which published fields use a name: 1 prefecture, 2 county, city or ward,
+  // 4 oaza or town (大字・町丁目), 8 koaza (小字). 0 is not a name.
+  int _fields(int node) => _data.getUint16(16 + node * 8 + 6, Endian.little);
 
-  bool contains(String value) {
+  bool _terminal(int node) => _fields(node) != 0;
+
+  int _fieldsOf(String value) {
     var node = 0;
     for (final unit in value.codeUnits) {
       final child = _child(node, unit);
-      if (child == null) return false;
+      if (child == null) return 0;
       node = child;
     }
-    return value.isNotEmpty && _terminal(node);
+    return value.isEmpty ? 0 : _fields(node);
   }
+
+  bool contains(String value) => _fieldsOf(value) != 0;
+
+  /// Whether [value] names a prefecture, municipality or town, not only a
+  /// koaza (小字). Many koaza are ordinary words such as 入り or 一号.
+  bool isTown(String value) => (_fieldsOf(value) & 7) != 0;
 
   /// Longest name at each position, then continue after that name. This keeps
   /// 豊橋市 in one frame instead of overlapping 豊橋 and 豊橋市 controls.

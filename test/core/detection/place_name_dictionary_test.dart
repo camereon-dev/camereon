@@ -38,17 +38,26 @@ void main() {
       expect(dictionary.contains(name), isFalse, reason: name);
       expect(dictionary.matches(name), isEmpty, reason: name);
     }
+    // Alone, a single character is usually an ordinary word (日, 本, 方), so
+    // it is hidden only as part of an address.
     for (final name in ['津', '山']) {
       expect(dictionary.contains(name), isTrue, reason: name);
-      final candidates = japaneseAddressCandidates(
-        [
-          [AddressGlyph(name, const Rect.fromLTWH(10, 10, 10, 16))],
-        ],
-        200,
-        100,
-        dictionary: dictionary,
-      );
-      expect(candidates, hasLength(1), reason: name);
+      List<Rect> detect(String text) => [
+        for (final c in japaneseAddressCandidates(
+          [
+            [
+              for (var i = 0; i < text.length; i++)
+                AddressGlyph(text[i], Rect.fromLTWH(10 + i * 10.0, 10, 10, 16)),
+            ],
+          ],
+          200,
+          100,
+          dictionary: dictionary,
+        ))
+          c.region.toRect(),
+      ];
+      expect(detect(name), isEmpty, reason: name);
+      expect(detect('${name}1-2-3').first.left, 8, reason: name);
     }
     bool isKanji(int code) =>
         (code >= 0x3400 && code <= 0x4dbf) ||

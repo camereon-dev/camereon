@@ -282,6 +282,8 @@ void main() {
     '２丁目８番１号',
     '1-2-3',
     '1-2',
+    '二〇一号',
+    '三ー五ー一二',
   ]) {
     test('recognizes standalone component: $text', () {
       final found = japaneseAddressCandidates([glyphs(text)], 1000, 200);
@@ -384,6 +386,62 @@ void main() {
     );
     expect(found, hasLength(3));
     expect(found.map((c) => c.region.right), [42, 32, 42]);
+  });
+
+  group('place-name dictionary', () {
+    late PlaceNameDictionary dictionary;
+    setUpAll(() async {
+      dictionary = await PlaceNameDictionary.load();
+    });
+    List<String> hidden(
+      String text, {
+      AddressDetectionMode mode = AddressDetectionMode.placeNames,
+    }) => [
+      for (final c in japaneseAddressCandidates(
+        [glyphs(text)],
+        1000,
+        200,
+        dictionary: dictionary,
+        mode: mode,
+      ))
+        text.substring(
+          (c.region.left + 2 - 10) ~/ 10,
+          (c.region.right - 2 - 10) ~/ 10,
+        ),
+    ];
+
+    // Words from a photographed search results page. Each contains a single
+    // character (日, 本, 方, 名) or a koaza-only name (入り) in the dictionary.
+    for (final text in [
+      'はがきの書き方',
+      '宛名書き',
+      '郵便局 日本郵政',
+      '本日の予定',
+      '絵入りはがき',
+      '喪中につき年頭のご挨拶を失礼させていただきます',
+      '住所',
+    ]) {
+      test('does not hide ordinary words: $text', () {
+        expect(hidden(text), isEmpty);
+      });
+    }
+
+    test('still hides town names in prose', () {
+      expect(hidden('新宿駅'), ['新宿']);
+      expect(hidden('渋谷で遊んだ'), ['渋谷']);
+    });
+
+    for (final mode in AddressDetectionMode.values.skip(1)) {
+      for (final text in ['神南1-2-3', '東1-2-3']) {
+        test('hides the lot after a place name in ${mode.name}: $text', () {
+          expect(hidden(text, mode: mode).join(), text);
+        });
+      }
+      test('hides a kanji-numeral lot in ${mode.name}', () {
+        const text = '東京都千代田区平河町三ー五ー一二';
+        expect(hidden(text, mode: mode).join(), text);
+      });
+    }
   });
 
   const channel = MethodChannel('test/japanese_ocr');

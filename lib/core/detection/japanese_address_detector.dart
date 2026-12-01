@@ -106,7 +106,8 @@ const _prefectures =
     '和歌山県|鳥取県|島根県|岡山県|広島県|山口県|徳島県|香川県|愛媛県|高知県|'
     '福岡県|佐賀県|長崎県|熊本県|大分県|宮崎県|鹿児島県|沖縄県';
 const _name = r'[一-龯々ヶケぁ-んァ-ヶー]';
-const _number = r'[0-9一二三四五六七八九十百]+';
+const _kanjiDigit = '[一二三四五六七八九十百〇]';
+const _number = '(?:[0-9]|$_kanjiDigit)+';
 // Prefer a complete address where available; standalone components are added
 // below without putting overlapping controls over that complete address.
 final _address = RegExp(
@@ -124,11 +125,11 @@ final _municipality = RegExp('$_name{1,20}[市区町村]');
 final _componentLabel = RegExp(r'^(?:住所|所在地|市区町村|市町村|番地|地番)[:：]?');
 final _lot = RegExp(
   '^(?:$_number(?:丁目|番地?|号)(?:(?:の|-)?$_number(?:番地?|号)?)*|'
-  '[0-9]{1,4}(?:-[0-9]{1,4}){1,2})\$',
+  '[0-9]{1,4}(?:-[0-9]{1,4}){1,2}|$_kanjiDigit{1,4}(?:-$_kanjiDigit{1,4}){1,2})\$',
 );
 final _explicitLot = RegExp(
   '$_number(?:丁目|番地?|号)(?:(?:の|-)?$_number(?:番地?|号)?)*|'
-  '[0-9]{1,4}(?:-[0-9]{1,4}){1,2}',
+  '[0-9]{1,4}(?:-[0-9]{1,4}){1,2}|$_kanjiDigit{1,4}(?:-$_kanjiDigit{1,4}){1,2}',
 );
 final _labelledLot = RegExp('^$_number\$');
 // Aza/oaza/koaza components may appear without a municipality or lot number.
@@ -199,7 +200,7 @@ final _ward = RegExp('^$_name{1,20}?区');
 final _county = RegExp('^$_name{1,20}?郡');
 final _townVillage = RegExp('^$_name{1,20}?[町村]');
 final _azaMarker = RegExp(r'大字|小字|字');
-final _numberStart = RegExp('[0-9]|[一二三四五六七八九十百]+(?=丁目|番地?|号|条)');
+final _numberStart = RegExp('[0-9]|$_kanjiDigit+(?=丁目|番地?|号|条|-$_kanjiDigit)');
 final _lotPrefix = RegExp(
   '^$_number(?:(?:丁目|番地?|号|条[東西南北]?|線|の|-)$_number)*(?:丁目|番地?|号)?',
 );
@@ -514,10 +515,10 @@ List<RegionCandidate> japaneseAddressCandidates(
     positions.add(null);
   }
   final spans = <_AddressSpan>[];
-  final normalizedText = text.toString().replaceAll(
-    RegExp('[ーｰ](?=[0-9])'),
-    '-',
-  );
+  final normalizedText = text
+      .toString()
+      .replaceAll(RegExp('[ーｰ](?=[0-9])'), '-')
+      .replaceAll(RegExp('(?<=$_kanjiDigit)[ーｰ](?=$_kanjiDigit)'), '-');
   bool crossesColumn(int start, int end) {
     for (var i = start + 1; i < end; i++) {
       if (!componentBreaks.contains(i)) continue;
@@ -587,18 +588,18 @@ List<RegionCandidate> japaneseAddressCandidates(
     for (final match in _postalMention.allMatches(normalizedText))
       (start: match.start, end: match.end),
   ];
-  if (mode == AddressDetectionMode.addressOnly) {
-    // Also recognize abbreviated addresses such as 神南1-2-3.
-    for (final place
-        in dictionary?.matches(normalizedText) ?? <_AddressSpan>[]) {
-      final lot = _explicitLot.matchAsPrefix(normalizedText, place.end);
-      if (lot == null ||
-          crossesColumn(place.start, lot.end) ||
-          spans.any((s) => place.start < s.end && lot.end > s.start)) {
-        continue;
-      }
-      spans.add((start: place.start, end: lot.end));
+  // Also recognize abbreviated addresses such as 神南1-2-3, so the lot is
+  // hidden with the place name.
+  for (final place in dictionary?.matches(normalizedText) ?? <_AddressSpan>[]) {
+    final lot = _explicitLot.matchAsPrefix(normalizedText, place.end);
+    if (lot == null ||
+        crossesColumn(place.start, lot.end) ||
+        spans.any((s) => place.start < s.end && lot.end > s.start)) {
+      continue;
     }
+    spans.add((start: place.start, end: lot.end));
+  }
+  if (mode == AddressDetectionMode.addressOnly) {
     return _addressRegions(
       _mergeSpans([
         ...spans,
@@ -782,13 +783,21 @@ List<RegionCandidate> japaneseAddressCandidates(
     }
   }
   final protectedControls = [...protectedSpans, ...postalSpans];
+  bool inside(List<_AddressSpan> spans, _AddressSpan match) =>
+      spans.any((span) => match.start < span.end && match.end > span.start);
+  // Single characters (日, 本, 方) and names known only as koaza (入り) are
+  // mostly ordinary words. Hide them only as part of an address.
+  bool placeName(_AddressSpan match) {
+    if (inside(splitSpans, match)) return true;
+    final name = normalizedText.substring(match.start, match.end);
+    return name.runes.length >= 2 && dictionary!.isTown(name);
+  }
+
   final dictionarySpans =
       dictionary
           ?.matches(normalizedText)
           .where(
-            (match) => !protectedControls.any(
-              (span) => match.start < span.end && match.end > span.start,
-            ),
+            (match) => !inside(protectedControls, match) && placeName(match),
           )
           .toList() ??
       <_AddressSpan>[];
