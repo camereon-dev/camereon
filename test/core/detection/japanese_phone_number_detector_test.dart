@@ -9,6 +9,84 @@ List<PhoneGlyph> line(String text, {double x = 10, double y = 10}) => [
 ];
 
 void main() {
+  group('financial number fields', () {
+    for (final (label, number) in [
+      ('口座番号：', 'Ｏ０１２３４５'),
+      ('口座No.', '0012345'),
+      ('ACCOUNT NUMBER: ', '0012345'),
+      ('口座番号:', '00 123 45'),
+      ('口座番号:', '54321'),
+      ('口座番号:', '12345670'),
+      ('CARDNO', '4000000000000002'),
+      ('クレジットカード番号: ', '4000 0000 0000 00 02'),
+      ('カード番号: ', '3782-822463-10005'),
+    ]) {
+      test('automatically masks only the value in $label$number', () {
+        final found = japanesePhoneNumberCandidates(
+          [line('$label$number 名義')],
+          1000,
+          300,
+        );
+        expect(found.single.automaticallySelected, isTrue);
+        expect(
+          found.single.region.toRect(),
+          Rect.fromLTRB(
+            7 + label.length * 10,
+            7,
+            13 + (label.length + number.length) * 10,
+            29,
+          ),
+        );
+      });
+    }
+
+    test('a separate label supports a nearby account value', () {
+      for (final value in [line('0012345', x: 56), line('0012345', y: 40)]) {
+        final found = japanesePhoneNumberCandidates(
+          [value, line('口座番号')],
+          1000,
+          300,
+        );
+        expect(found.single.automaticallySelected, isTrue);
+        expect(
+          found.single.region.toRect(),
+          value.first.bounds.expandToInclude(value.last.bounds).inflate(3),
+        );
+      }
+    });
+
+    test('a card check digit allows short chunks without a label', () {
+      const digits = '4000 0000 0000 00 02';
+      final found = japanesePhoneNumberCandidates([line(digits)], 1000, 300);
+      expect(found.single.automaticallySelected, isTrue);
+      expect(found.single.region.toRect(), const Rect.fromLTRB(7, 7, 213, 29));
+
+      final invalid = japanesePhoneNumberCandidates(
+        [line('4000 0000 0000 00 03')],
+        1000,
+        300,
+      );
+      expect(invalid.single.region.right, lessThan(213));
+    });
+
+    test('unrelated short numbers do not become financial candidates', () {
+      for (final lines in [
+        [line('0012345')],
+        [line('注文番号:0012345')],
+        [line('口座番号:2026-11-17')],
+        [line('口座番号:1234567円')],
+        [line('口座番号:1234567@example.com')],
+        [line('口座番号'), line('0012345', x: 240)],
+        [line('口座番号'), line('0012345', y: 100)],
+        [
+          [...line('口座番号'), ...line('0012345', x: 240)],
+        ],
+      ]) {
+        expect(japanesePhoneNumberCandidates(lines, 1000, 300), isEmpty);
+      }
+    });
+  });
+
   for (final text in [
     '03)0000(1234',
     '1234567890',

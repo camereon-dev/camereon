@@ -1,9 +1,9 @@
 import 'package:camereon/core/detection/address_detection_mode.dart';
 import 'package:camereon/core/detection/japanese_address_detector.dart';
-import 'package:camereon/services/text_recognizer.dart';
 import 'package:camereon/core/detection/japanese_phone_number_detector.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/photo_images.dart';
+import 'package:camereon/services/text_recognizer.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
@@ -15,7 +15,7 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
   test(
-    'one OCR response supplies address, postal and phone candidates',
+    'one OCR response supplies address, phone and financial number candidates',
     () async {
       var calls = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
@@ -31,6 +31,8 @@ void main() {
               '管理番号:09000009999',
               'TEL:123-4567',
               '050-1234 5678',
+              '口座番号:0012345',
+              'CARDNO4000 0000 0000 00 02',
             ].indexed)
               [
                 for (var i = 0; i < text.length; i++)
@@ -48,9 +50,9 @@ void main() {
         };
       });
       final photo = SourcePhoto(
-        bytes: img.encodePng(img.Image(width: 400, height: 240)),
+        bytes: img.encodePng(img.Image(width: 400, height: 320)),
         width: 400,
-        height: 240,
+        height: 320,
       );
       final result = await JapaneseAddressDetector(
         recognizer: PlatformTextRecognizer(channel: channel),
@@ -63,31 +65,41 @@ void main() {
       final phones = result.candidates
           .whereType<PhoneNumberCandidate>()
           .toList();
-      expect(phones, hasLength(5));
+      expect(phones, hasLength(7));
       expect(phones.map((p) => p.automaticallySelected), [
         true,
         false,
         true,
         false,
         true,
+        true,
+        true,
       ]);
+      final addressBoxes = result.candidates
+          .where((c) => c.kind == CandidateKind.address)
+          .map((c) => c.region.toRect());
       expect(
-        result.candidates
-            .where((c) => c.kind == CandidateKind.address)
-            .any((c) => c.region.top >= 155),
-        isFalse,
+        addressBoxes.where(
+          (box) =>
+              (box.top >= 155 && box.top < 215) ||
+              phones.skip(5).any((p) => p.region.toRect().overlaps(box)),
+        ),
+        isEmpty,
       );
+      expect(phones.first.region.top, 67);
+      expect(phones.first.region.left, 47);
+      expect(phones[5].region.toRect(), const Rect.fromLTRB(57, 217, 133, 239));
+      expect(phones[6].region.toRect(), const Rect.fromLTRB(67, 247, 273, 269));
       final off = await JapaneseAddressDetector(
         recognizer: PlatformTextRecognizer(channel: channel),
         addressMode: AddressDetectionMode.off,
       ).detect(photo);
+      expect(calls, 2);
       expect(
         off.candidates.map((c) => c.kind),
         everyElement(CandidateKind.phone),
       );
       expect(off.candidates.map((c) => c.region), phones.map((c) => c.region));
-      expect(phones.first.region.top, 67);
-      expect(phones.first.region.left, 47);
     },
   );
 }
