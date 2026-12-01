@@ -2,8 +2,8 @@ import 'package:camera/camera.dart';
 import 'package:flutter/services.dart';
 
 /// カメラなしでアプリを試すための、同梱のサンプル写真。
-class SamplePhoto {
-  const SamplePhoto();
+class SamplePhotoService {
+  const SamplePhotoService();
 
   Future<XFile> load() async {
     final data = await rootBundle.load('assets/sample/parcel_ja.png');

@@ -1,12 +1,12 @@
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
-import 'package:camereon/services/photo_library.dart';
-import 'package:camereon/services/photo_picker.dart';
-import 'package:camereon/services/sample_photo.dart';
+import 'package:camereon/services/photo_library_service.dart';
+import 'package:camereon/services/photo_picker_service.dart';
+import 'package:camereon/services/sample_photo_service.dart';
 
 /// A photo library of [total] photos, newest first.
-class FakeLibrary implements PhotoLibrary {
+class FakeLibrary implements PhotoLibraryService {
   FakeLibrary({this.total = 0, this.access = LibraryAccess.unknown});
 
   int total;
@@ -49,7 +49,7 @@ class FakeLibrary implements PhotoLibrary {
 }
 
 /// The system picker: returns [result], or throws when [fail].
-class FakePicker implements PhotoPicker {
+class FakePicker implements PhotoPickerService {
   Uint8List? result;
   bool fail = false;
 
@@ -63,7 +63,7 @@ class FakePicker implements PhotoPicker {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
-class FakeSample implements SamplePhoto {
+class FakeSample implements SamplePhotoService {
   bool fail = false;
 
   @override

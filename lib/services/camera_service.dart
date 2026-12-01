@@ -23,8 +23,8 @@ enum CameraIssue {
 
 /// カメラの開け閉め・レンズの切り替え・撮影。camera プラグインはここでだけ使う。
 /// 開け閉めが重なると失敗するので順に動かし、古い要求の結果は捨てる。
-class CameraSession extends ChangeNotifier {
-  CameraSession({required this._resolution});
+class CameraSessionService extends ChangeNotifier {
+  CameraSessionService({required this._resolution});
 
   List<CameraDescription> _cameras = const [];
   CameraDescription? _selected;

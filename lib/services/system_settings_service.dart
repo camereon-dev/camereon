@@ -2,8 +2,8 @@ import 'package:flutter/services.dart';
 
 /// Opens this app's page in the system settings, where permissions can be
 /// changed after "don't ask again".
-class SystemSettings {
-  const SystemSettings({
+class SystemSettingsService {
+  const SystemSettingsService({
     this.channel = const MethodChannel('dev.camereon/app_settings'),
   });
 

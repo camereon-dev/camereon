@@ -24,7 +24,7 @@ Model       core/                                           データと判定�
 | ViewModel | 1画面に1つ（`CameraViewModel`・`LibraryViewModel`・`PhotoEditorViewModel`・`SettingsViewModel`）と、その部品（`DetectionSession`・`MaskHistory`・`FrostedPatchCache`・`LibraryThumbnail`） | UseCase・Repository・Service・Model。Widget・BuildContext・provider は使わない | 単体テスト（`test/features/`） |
 | UseCase | `LoadPhoto`（読み込み）、`SaveRedactedPhoto`（隠して保存） | Model だけ（Service は `core/` のインターフェースで受け取る） | 単体テスト（`test/usecases/`） |
 | Repository | `SettingsRepository`（今の設定を持ち、変化を知らせ、保存を Service に任せる） | Service・Model | 単体テスト |
-| Service | `PlatformTextRecognizer`（OCR）、`PlatformFaceDetector`、`PlatformPhotoSaver`、`PlatformPhotoSharer`、`PhotoLibrary`、`PhotoPicker`、`CameraSession`、`DeviceRotation`、`FileSettingsStore`、`SamplePhoto`、`SystemSettings`、`AppInfo` | Model | チャネルのモックで単体テスト（`test/services/`） |
+| Service | `PlatformTextRecognizer`（OCR）、`PlatformFaceDetector`、`PlatformPhotoSaver`、`PlatformPhotoSharer`、`PhotoLibraryService`、`PhotoPickerService`、`CameraSessionService`、`DeviceRotationService`、`FileSettingsStore`、`SamplePhotoService`、`SystemSettingsService`、`AppInfoService` | Model | チャネルのモックで単体テスト（`test/services/`） |
 | Model | `SourcePhoto`・`HideRegion`・`AppSettings` などのデータ、住所・番号・顔の範囲の判定、検出器や保存のインターフェース | なし（Flutter の基本ライブラリと、`image` などの純粋な Dart パッケージは使う） | 単体テスト（`test/core/`） |
 
 UseCase は「2つ以上の Service をまたぐ手順・使い回す手順」だけに作る。1つの Service を呼ぶだけなら ViewModel から直接呼ぶ（共有は `PhotoSharer` を直接呼ぶ）。Repository は画面をまたいで共有する状態だけに作るので、今は設定だけ。
@@ -54,7 +54,7 @@ late final _camera = CameraViewModel.of(
 
 ## 画面の作り
 
-- カメラ画面: `CameraViewModel` が、カメラの開閉（`CameraSession`）、左下のサムネイルと写真ライブラリの権限（`LibraryThumbnail`）、撮影・写真一覧・選択画面・サンプルの4つの入口、編集画面を開いている間のカメラの解放、アプリが裏に回ったときの処理をまとめる。
+- カメラ画面: `CameraViewModel` が、カメラの開閉（`CameraSessionService`）、左下のサムネイルと写真ライブラリの権限（`LibraryThumbnail`）、撮影・写真一覧・選択画面・サンプルの4つの入口、編集画面を開いている間のカメラの解放、アプリが裏に回ったときの処理をまとめる。
 - 写真一覧: `LibraryViewModel` がページごとの読み込みを持つ。
 - 編集画面: `PhotoEditorViewModel` が読み込み（`LoadPhoto`）・検出・編集・保存（`SaveRedactedPhoto`）・共有をまとめ、`MaskHistory`（隠す範囲と取り消し・やり直し）、`DetectionSession`（顔と文字の検出）、`FrostedPatchCache`（すりガラスの表示）を使う。
 - 設定画面: `SettingsViewModel` が `SettingsRepository` を読み書きする。

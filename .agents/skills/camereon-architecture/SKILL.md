@@ -35,13 +35,29 @@ Model       core/                                           データと判定�
 |---|---|---|
 | 写真・範囲・検出結果・設定のデータ型 | Model `core/` | `SourcePhoto`、`HideRegion`、`RegionCandidate`、`AppSettings` |
 | 判定・計算（入出力なし）、認識のルール | Model `core/` | `japaneseAddressCandidates`、`japanesePhoneNumberCandidates`、`restoreFaceRegion` |
-| 端末・ファイル・プラグインを呼ぶ処理 | Service `services/` | `PlatformTextRecognizer`、`PhotoLibrary`、`CameraSession`、`FileSettingsStore` |
+| 端末・ファイル・プラグインを呼ぶ処理 | Service `services/` | `PlatformTextRecognizer`、`PhotoLibraryService`、`CameraSessionService`、`FileSettingsStore` |
 | アプリ全体で共有し、変化を知らせる状態 | Repository `repositories/` | `SettingsRepository` |
 | 2つ以上の Service をまたぐ手順・使い回す手順 | UseCase `usecases/` | `LoadPhoto`（読み込み）、`SaveRedactedPhoto`（隠して保存） |
 | 1画面の状態と段取り | ViewModel `features/<機能>/` | `CameraViewModel`、`PhotoEditorViewModel`、`LibraryViewModel`、`SettingsViewModel` |
 | ViewModel の部品（大きくなった状態を分けたもの） | ViewModel `features/<機能>/` | `DetectionSession`、`MaskHistory`、`FrostedPatchCache`、`LibraryThumbnail` |
 | 配置・ダイアログ・メッセージ・画面遷移 | View `features/<機能>/` | `CameraScreen`、`PhotoEditorScreen`、`widgets/` |
 | 複数画面で使う見た目 | View `ui/` | `PhotoGlass`、`AppVersion` |
+
+### 名前の付け方
+
+名前の最後で層が分かるようにする。ファイル名はクラス名をスネークケースにしたもの（`CameraService` → `camera_service.dart`）。
+
+| 層 | 名前 | 例 |
+|---|---|---|
+| View | `〜Screen`（部品は役割の名詞） | `CameraScreen`、`EditorDock` |
+| ViewModel | `〜ViewModel`（部品は役割の名詞） | `CameraViewModel`、`DetectionSession`、`MaskHistory` |
+| UseCase | 動詞で始める | `LoadPhoto`、`SaveRedactedPhoto` |
+| Repository | `〜Repository` | `SettingsRepository` |
+| Service | `〜Service` | `CameraService`、`PhotoLibraryService`、`SystemSettingsService` |
+| Service（インターフェースの実装） | 何で実現するか ＋ インターフェース名 | `PlatformTextRecognizer`（`TextRecognizer` の実装）、`FileSettingsStore` |
+| Model | 名詞 | `SourcePhoto`、`HideRegion`、`AppSettings` |
+
+`〜Controller` は使わない。Flutter では Widget 1つを動かす部品の名前で（`AnimationController`・`TransformationController`）、camera プラグインの `CameraController` とも紛らわしいため。
 
 迷ったら次の順に考える: BuildContext が要る → View。画面の状態や、ボタンが押せるかどうか → ViewModel。端末を呼ぶ → Service。入出力がない判定 → Model。複数の Service をつなぐ手順 → UseCase。
 
@@ -54,7 +70,7 @@ Model       core/                                           データと判定�
 - 画面遷移が段取りの途中に入るとき（カメラを閉じる → 編集画面 → 開き直す）は、View が遷移の関数を渡す（`CameraViewModel.takePicture(EditPhoto edit)`）。ViewModel は Navigator を知らない。
 - ViewModel は `.of(AppServices services, ...)` で作る。View は State のフィールドで `context.read<AppServices>()` を1回だけ呼び、ViewModel に渡す。View は UseCase や個別の Service を import しない。
 - 非同期の結果は、破棄後や新しい処理の開始後に届くことがある。`_disposed` やエポック（世代番号）で古い結果を捨てる。
-- `addListener` したものは `dispose` で外す。ViewModel が作った部品（`CameraSession` など）は ViewModel が `dispose` する。
+- `addListener` したものは `dispose` で外す。ViewModel が作った部品（`CameraSessionService` など）は ViewModel が `dispose` する。
 - 1ファイルがおおむね 400 行を超えたら、責務で分けられないか考える。ViewModel が大きくなったら部品（`DetectionSession` のような ChangeNotifier や `MaskHistory` のような普通のクラス）に分ける。
 
 ## UseCase
@@ -71,9 +87,9 @@ Model       core/                                           データと判定�
 
 ## Service と AppServices
 
-- MethodChannel を作るのは `services/` だけ。チャネル名は `dev.camereon/<機能名>`。camera などのプラグインを使うのも Service（`CameraSession`、`SamplePhoto`）。
+- MethodChannel を作るのは `services/` だけ。チャネル名は `dev.camereon/<機能名>`。camera などのプラグインを使うのも Service（`CameraSessionService`、`SamplePhotoService`）。
 - すべての Service は `AppServices`（`services/app_services.dart`）にまとまっている。`main()` が実機用を1回だけ作り、`AppScope`（`lib/app.dart`）が provider で全画面に配る。新しく足すものも必ずここに入れる。
-- 画面や写真ごとに状態を持つもの（`CameraSession`、`DeviceRotation`、`FrostedPreviewer`）は、インスタンスではなく作る関数で持たせる（`camera(resolution:)`、`rotation()`、`previewer()`）。共有すると前の画面・写真の状態が残る。
+- 画面や写真ごとに状態を持つもの（`CameraSessionService`、`DeviceRotationService`、`FrostedPreviewer`）は、インスタンスではなく作る関数で持たせる（`camera(resolution:)`、`rotation()`、`previewer()`）。共有すると前の画面・写真の状態が残る。
 - UseCase や Model が使う機能（OCR・顔検出・加工・保存・共有）は、インターフェースを `core/` に置き、実装を `services/` に置く。
 - 新しいサービスの追加手順は `references/adding-a-service.md`。
 

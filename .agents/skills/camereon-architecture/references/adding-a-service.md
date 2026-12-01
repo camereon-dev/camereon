@@ -1,15 +1,15 @@
 # 端末の機能を呼ぶサービスを追加する
 
-例として「端末の空き容量を調べる」機能を足す流れ。既存の `lib/services/system_settings.dart`（小さい例）と `lib/services/photo_library.dart`（権限と端末側のクラスを持つ例）を手本にする。
+例として「端末の空き容量を調べる」機能を足す流れ。既存の `lib/services/system_settings_service.dart`（小さい例）と `lib/services/photo_library_service.dart`（権限と端末側のクラスを持つ例）を手本にする。クラス名は `〜Service`、ファイル名は `〜_service.dart` にする。
 
-## 1. Dart のサービスを `lib/services/` に作る
+## 1. Dart のサービスを `lib/services/<名前>_service.dart` に作る
 
 ```dart
 import 'package:flutter/services.dart';
 
 /// 端末の空き容量。保存の前に足りるか確かめる。
-class DeviceStorage {
-  const DeviceStorage({
+class DeviceStorageService {
+  const DeviceStorageService({
     this.channel = const MethodChannel('dev.camereon/device_storage'),
   });
 
@@ -42,7 +42,7 @@ lib/core/detection/text_recognizer.dart   abstract interface class TextRecognize
 lib/services/text_recognizer.dart         class PlatformTextRecognizer implements TextRecognizer
 ```
 
-画面からしか使わないなら、インターフェースは作らなくてよい（`SystemSettings`、`PhotoPicker`）。
+画面からしか使わないなら、インターフェースは作らなくてよい（`SystemSettingsService`、`PhotoPickerService`）。
 
 ## 3. `AppServices` に足して画面で取り出す
 
@@ -56,7 +56,7 @@ factory SaveViewModel.of(AppServices services) =>
 late final _viewModel = SaveViewModel.of(context.read<AppServices>());
 ```
 
-- Widget や ViewModel の奥で `DeviceStorage()` を直接作らない（どこで端末を呼んでいるか追えなくなる）。
+- Widget や ViewModel の奥で `DeviceStorageService()` を直接作らない（どこで端末を呼んでいるか追えなくなる）。
 - ViewModel で `context.read` しない。ViewModel は BuildContext も provider も知らない。
 - 2つ以上の Service をまたぐ手順になるなら UseCase（`lib/usecases/`）にし、Service は `core/` のインターフェースで受け取る。
 - 写真ごとに状態を持つなら、インスタンスではなく作る関数を持たせる（`AppServices.previewer` が手本）。
@@ -88,9 +88,9 @@ tearDown(() => messenger.setMockMethodCallHandler(channel, null));
 
 test('空き容量を返し、未対応なら null', () async {
   messenger.setMockMethodCallHandler(channel, (call) async => 1024);
-  expect(await DeviceStorage(channel: channel).availableBytes(), 1024);
+  expect(await DeviceStorageService(channel: channel).availableBytes(), 1024);
   messenger.setMockMethodCallHandler(channel, null);
-  expect(await DeviceStorage(channel: channel).availableBytes(), isNull);
+  expect(await DeviceStorageService(channel: channel).availableBytes(), isNull);
 });
 ```
 

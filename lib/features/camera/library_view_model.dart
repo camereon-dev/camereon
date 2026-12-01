@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 
-import '../../services/photo_library.dart';
+import '../../services/photo_library_service.dart';
 
 /// アプリ内の写真一覧の ViewModel。新しい順に1ページずつ読んだ写真の ID とサムネイルを渡す。
 class LibraryViewModel extends ChangeNotifier {
   LibraryViewModel(this._library, {this.pageSize = 120});
 
-  final PhotoLibrary _library;
+  final PhotoLibraryService _library;
   final int pageSize;
 
   final _ids = <String>[];

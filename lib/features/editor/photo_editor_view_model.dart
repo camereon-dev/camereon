@@ -13,7 +13,7 @@ import '../../core/photo/photo_images.dart';
 import '../../core/photo/photo_sharer.dart';
 import '../../core/detection/address_detection_mode.dart';
 import '../../services/app_services.dart';
-import '../../services/system_settings.dart';
+import '../../services/system_settings_service.dart';
 import '../../usecases/load_photo.dart';
 import '../../usecases/save_redacted_photo.dart';
 import 'detection_session.dart';
@@ -34,7 +34,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
     required RegionDetector textDetector,
     required FrostedPreviewer previewer,
     required this._autoHideKinds,
-    this._systemSettings = const SystemSettings(),
+    this._systemSettings = const SystemSettingsService(),
     this._initialCandidates,
   }) : _patches = FrostedPatchCache(previewer) {
     _detection = DetectionSession(
@@ -70,7 +70,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
   final SaveRedactedPhoto _savePhoto;
   final PhotoSharer _sharer;
   final Set<CandidateKind> _autoHideKinds;
-  final SystemSettings _systemSettings;
+  final SystemSettingsService _systemSettings;
   final List<RegionCandidate> Function(SourcePhoto)? _initialCandidates;
   final FrostedPatchCache _patches;
   late final DetectionSession _detection;

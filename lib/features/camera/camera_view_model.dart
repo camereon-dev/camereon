@@ -8,15 +8,15 @@ import '../../core/photo/photo_images.dart';
 import '../../core/settings/app_settings.dart';
 import '../../repositories/settings_repository.dart';
 import '../../services/app_services.dart';
-import '../../services/camera_session.dart';
-import '../../services/device_rotation.dart';
-import '../../services/photo_library.dart';
-import '../../services/photo_picker.dart';
-import '../../services/sample_photo.dart';
-import '../../services/system_settings.dart';
+import '../../services/camera_service.dart';
+import '../../services/device_rotation_service.dart';
+import '../../services/photo_library_service.dart';
+import '../../services/photo_picker_service.dart';
+import '../../services/sample_photo_service.dart';
+import '../../services/system_settings_service.dart';
 import 'library_thumbnail.dart';
 
-export '../../services/camera_session.dart' show CameraIssue;
+export '../../services/camera_service.dart' show CameraIssue;
 
 /// [photo] の編集画面を開き、閉じたら完了する。
 /// 画面遷移は画面にしかできないので、画面から渡す。
@@ -59,15 +59,15 @@ class CameraViewModel extends ChangeNotifier {
     settings: settings,
   );
 
-  final CameraSession _camera;
+  final CameraSessionService _camera;
   final LibraryThumbnail _thumbnail;
 
   /// 端末の持ち方。アイコンをこれに合わせて回す。
-  final DeviceRotation rotation;
-  final PhotoLibrary _library;
-  final PhotoPicker _picker;
-  final SamplePhoto _sample;
-  final SystemSettings _systemSettings;
+  final DeviceRotationService rotation;
+  final PhotoLibraryService _library;
+  final PhotoPickerService _picker;
+  final SamplePhotoService _sample;
+  final SystemSettingsService _systemSettings;
   final SettingsRepository _settings;
 
   bool _busy = false;

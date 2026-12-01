@@ -1,8 +1,10 @@
 import 'package:flutter/services.dart';
 
 /// The installed build's version, including CI's build name and number.
-class AppInfo {
-  const AppInfo({this.channel = const MethodChannel('dev.camereon/app_info')});
+class AppInfoService {
+  const AppInfoService({
+    this.channel = const MethodChannel('dev.camereon/app_info'),
+  });
 
   final MethodChannel channel;
 

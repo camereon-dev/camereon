@@ -2,8 +2,8 @@ import 'package:flutter/services.dart';
 
 /// The system photo picker: grants access to one photo the user chooses,
 /// without any library permission.
-class PhotoPicker {
-  const PhotoPicker({
+class PhotoPickerService {
+  const PhotoPickerService({
     this.channel = const MethodChannel('dev.camereon/photo_picker'),
   });
 
