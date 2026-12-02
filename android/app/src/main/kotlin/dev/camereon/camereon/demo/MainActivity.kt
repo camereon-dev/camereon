@@ -9,6 +9,7 @@ import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.net.Uri
 import android.provider.MediaStore
@@ -29,8 +30,16 @@ class MainActivity : FlutterActivity() {
     private var saveInProgress = false
     private var pendingSaveBytes: ByteArray? = null
     private var pendingSaveResult: MethodChannel.Result? = null
-    // The image this activity last added to MediaStore; the only one it shares.
+    // 共有先にはこの画面が直前に保存した写真だけを渡す。
     private var lastSavedUri: Uri? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // 通常のスクリーンショットを許可したまま、履歴用の撮影だけを止める。
+            setRecentsScreenshotEnabled(false)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -45,8 +54,7 @@ class MainActivity : FlutterActivity() {
                 else {
                     pendingPhotoPick = result
                     try {
-                        // System picker grants access to one explicitly chosen
-                        // image. No library-wide storage permission is requested.
+                        // 選んだ写真だけを読み取るため、システムの選択画面を使う。
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "image/*"
@@ -182,7 +190,7 @@ class MainActivity : FlutterActivity() {
         Thread {
             try {
                 val bytes = requireNotNull(contentResolver.openInputStream(uri)).use { stream ->
-                    // Bound transfer/memory use even for a provider with no size metadata.
+                    // サイズが不明な写真でも転送量とメモリ使用量を制限する。
                     val output = java.io.ByteArrayOutputStream()
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -311,7 +319,7 @@ class MainActivity : FlutterActivity() {
             try {
                 contentResolver.delete(uri, null, null)
             } catch (_: Exception) {
-                // Preserve the original failure even when cleanup is rejected.
+                // 後始末に失敗しても元の例外を伝える。
             }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 values.getAsString(MediaStore.Images.Media.DATA)?.let { File(it).delete() }
