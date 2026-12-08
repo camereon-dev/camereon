@@ -62,7 +62,9 @@ void main() {
         final candidates = tester
             .widget<CandidateOverlay>(find.byType(CandidateOverlay))
             .candidates;
-        await tester.tap(find.byKey(const ValueKey('kind-chip-all')));
+        for (final kind in {for (final c in candidates) c.kind}) {
+          await tester.tap(find.byKey(ValueKey('kind-chip-${kind.name}')));
+        }
         await tester.pump();
         final hiding = Stopwatch()..start();
         SelectionPainter painter() =>

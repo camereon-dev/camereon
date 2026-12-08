@@ -215,10 +215,10 @@ Future<void> tapPixel(
   await tester.pumpAndSettle();
 }
 
-Finder kindChip(CandidateKind? kind) =>
-    find.byKey(ValueKey('kind-chip-${kind?.name ?? 'all'}'));
+Finder kindChip(CandidateKind kind) =>
+    find.byKey(ValueKey('kind-chip-${kind.name}'));
 
-Future<void> tapKind(WidgetTester tester, CandidateKind? kind) async {
+Future<void> tapKind(WidgetTester tester, CandidateKind kind) async {
   await tester.ensureVisible(kindChip(kind));
   await tester.tap(kindChip(kind));
   await tester.pumpAndSettle();
