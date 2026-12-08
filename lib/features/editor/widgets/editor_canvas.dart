@@ -10,6 +10,7 @@ import '../../../core/photo/hide_region.dart';
 import '../../../core/photo/photo_images.dart';
 import '../../../ui/glass_photo_chrome.dart';
 import '../candidate_hits.dart';
+import '../live_stroke.dart';
 import 'candidate_overlay.dart';
 import 'selection_painter.dart';
 

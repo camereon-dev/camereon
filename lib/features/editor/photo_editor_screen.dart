@@ -12,12 +12,12 @@ import '../../core/detection/region_detector.dart';
 import '../../core/photo/photo_images.dart';
 import '../../services/app_services.dart';
 import '../../ui/glass_photo_chrome.dart';
+import 'live_stroke.dart';
 import 'photo_editor_view_model.dart';
 import 'widgets/brush_loupe.dart';
 import 'widgets/editor_canvas.dart';
 import 'widgets/editor_dock.dart';
 import 'widgets/editor_status_bar.dart';
-import 'widgets/selection_painter.dart';
 
 export 'widgets/editor_canvas.dart' show EditTool, brushScreenRadius;
 export 'widgets/eraser_icon.dart';
@@ -80,8 +80,6 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _editor.addListener(_changed);
-    _live.drawing.addListener(_changed);
     _load();
   }
 
@@ -109,15 +107,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _editor
-      ..removeListener(_changed)
-      ..dispose();
+    _editor.dispose();
     _live.dispose();
     super.dispose();
-  }
-
-  void _changed() {
-    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -300,111 +292,56 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   }
 
   @override
-  Widget build(BuildContext context) {
-    final editor = _editor;
-    final source = editor.source;
-    final canEdit = editor.canEdit;
-    return PopScope(
-      canPop: !editor.busy && (_allowPop || !editor.edited || editor.saved),
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) _retake();
-      },
+  Widget build(BuildContext context) => ChangeNotifierProvider.value(
+    value: _editor,
+    child: Selector<PhotoEditorViewModel, bool>(
+      selector: (_, e) => !e.busy && (_allowPop || !e.edited || e.saved),
+      builder: (_, canPop, child) => PopScope(
+        canPop: canPop,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop) _retake();
+        },
+        child: child!,
+      ),
       child: Scaffold(
         backgroundColor: const Color(0xFF070A0D),
         body: Stack(
           fit: StackFit.expand,
           children: [
-            if (source != null) _Backdrop(source: source),
+            Builder(
+              builder: (context) {
+                final source = context.editorValue((e) => e.source);
+                return source == null
+                    ? const SizedBox.shrink()
+                    : _Backdrop(source: source);
+              },
+            ),
             SafeArea(
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  if (source == null)
-                    _Loading(
-                      error: editor.loadError,
-                      placeholder: widget.placeholder,
-                      onRetry: editor.busy ? null : _load,
-                    )
-                  else
-                    EditorCanvas(
-                      source: source,
-                      regions: editor.regions,
-                      patches: editor.patches,
-                      candidates: editor.candidates,
-                      selected: editor.selected,
-                      scanning: editor.scanning,
-                      enabled: canEdit,
-                      peeking: _peeking,
-                      tool: _tool,
-                      live: _live,
-                      onTapFrames: _tapFrames,
-                      onToggle: _toggle,
-                      onStroke: (stroke) => _feedback(editor.addStroke(stroke)),
-                    ),
+                  Builder(builder: _buildCanvas),
                   Positioned(
                     top: 16,
                     left: 16,
-                    child: PhotoGlass(
-                      child: GlassIconButton(
-                        label: editor.saved ? 'もう一枚' : '撮り直す',
-                        icon: editor.saved
-                            ? Icons.photo_camera_outlined
-                            : Icons.close_rounded,
-                        onPressed: editor.busy ? null : _retake,
+                    child: Builder(builder: _buildRetake),
+                  ),
+                  Positioned(
+                    top: 16,
+                    right: 16,
+                    child: Builder(builder: _buildStatus),
+                  ),
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        child: Builder(builder: _buildDock),
                       ),
                     ),
                   ),
-                  if (source != null)
-                    Positioned(
-                      top: 16,
-                      right: 16,
-                      child: EditorStatusBar(
-                        busy: editor.busy,
-                        scanning: editor.scanning,
-                        incomplete: editor.scanIncomplete,
-                        saved: editor.saved,
-                        truncated: editor.truncated,
-                        canPeek: editor.regions.any((r) => !r.reveal),
-                        peeking: _peeking,
-                        onRetry: editor.canRetry && !_live.active
-                            ? _retry
-                            : null,
-                        onOpen: _open,
-                        onPeek: (peeking) => setState(() => _peeking = peeking),
-                      ),
-                    ),
-                  if (source != null)
-                    Positioned(
-                      left: 16,
-                      right: 16,
-                      bottom: 16,
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 420),
-                          child: EditorDock(
-                            candidates: editor.candidates,
-                            selected: editor.selected,
-                            showChips: !editor.scanning,
-                            tool: _tool,
-                            saved: editor.saved,
-                            onToggleKind: canEdit
-                                ? (kind) => _feedback(editor.toggleKind(kind))
-                                : null,
-                            onTool: canEdit
-                                ? (tool) => setState(() => _tool = tool)
-                                : null,
-                            onUndo: editor.canUndo
-                                ? () => _feedback(editor.undo())
-                                : null,
-                            onRedo: editor.canRedo
-                                ? () => _feedback(editor.redo())
-                                : null,
-                            onSave: _canSave ? _save : null,
-                            onShare: _canShare ? _share : null,
-                          ),
-                        ),
-                      ),
-                    ),
                   BrushLoupe(live: _live),
                 ],
               ),
@@ -412,8 +349,124 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
           ],
         ),
       ),
+    ),
+  );
+
+  Widget _buildCanvas(BuildContext context) {
+    final source = context.editorValue((e) => e.source);
+    if (source == null) {
+      final error = context.editorValue((e) => e.loadError);
+      return _Loading(
+        error: switch (error) {
+          LoadFailure.tooLarge => '写真のサイズが対応上限を超えています',
+          LoadFailure.unreadable => '写真を読み込めませんでした',
+          null => null,
+        },
+        placeholder: widget.placeholder,
+        onRetry: context.editorValue((e) => e.busy) ? null : _load,
+      );
+    }
+    return EditorCanvas(
+      source: source,
+      regions: context.editorValue((e) => e.regions),
+      patches: context.editorValue((e) => e.patches),
+      candidates: context.editorValue((e) => e.candidates),
+      selected: context.editorValue((e) => e.selected),
+      scanning: context.editorValue((e) => e.scanning),
+      enabled: context.editorValue((e) => e.canEdit),
+      peeking: _peeking,
+      tool: _tool,
+      live: _live,
+      onTapFrames: _tapFrames,
+      onToggle: _toggle,
+      onStroke: (stroke) => _feedback(_editor.addStroke(stroke)),
     );
   }
+
+  Widget _buildRetake(BuildContext context) {
+    final saved = context.editorValue((e) => e.saved);
+    return PhotoGlass(
+      child: GlassIconButton(
+        label: saved ? 'もう一枚' : '撮り直す',
+        icon: saved ? Icons.photo_camera_outlined : Icons.close_rounded,
+        onPressed: context.editorValue((e) => e.busy) ? null : _retake,
+      ),
+    );
+  }
+
+  Widget _buildStatus(BuildContext context) {
+    if (context.editorValue((e) => e.source == null)) {
+      return const SizedBox.shrink();
+    }
+    final state = context.editorValue(
+      (e) => (
+        busy: e.busy,
+        scanning: e.scanning,
+        incomplete: e.scanIncomplete,
+        saved: e.saved,
+        truncated: e.truncated,
+        canPeek: e.regions.any((r) => !r.reveal),
+        canRetry: e.canRetry,
+      ),
+    );
+    return ValueListenableBuilder<bool>(
+      valueListenable: _live.drawing,
+      builder: (_, drawing, _) => EditorStatusBar(
+        busy: state.busy,
+        scanning: state.scanning,
+        incomplete: state.incomplete,
+        saved: state.saved,
+        truncated: state.truncated,
+        canPeek: state.canPeek,
+        peeking: _peeking,
+        onRetry: state.canRetry && !drawing ? _retry : null,
+        onOpen: _open,
+        onPeek: (peeking) => setState(() => _peeking = peeking),
+      ),
+    );
+  }
+
+  Widget _buildDock(BuildContext context) {
+    if (context.editorValue((e) => e.source == null)) {
+      return const SizedBox.shrink();
+    }
+    final candidates = context.editorValue((e) => e.candidates);
+    final selected = context.editorValue((e) => e.selected);
+    final state = context.editorValue(
+      (e) => (
+        scanning: e.scanning,
+        saved: e.saved,
+        canEdit: e.canEdit,
+        canUndo: e.canUndo,
+        canRedo: e.canRedo,
+        canSave: e.canSave,
+        canShare: e.canShare,
+      ),
+    );
+    return ValueListenableBuilder<bool>(
+      valueListenable: _live.drawing,
+      builder: (_, drawing, _) => EditorDock(
+        candidates: candidates,
+        selected: selected,
+        showChips: !state.scanning,
+        tool: _tool,
+        saved: state.saved,
+        onToggleKind: state.canEdit
+            ? (kind) => _feedback(_editor.toggleKind(kind))
+            : null,
+        onTool: state.canEdit ? (tool) => setState(() => _tool = tool) : null,
+        onUndo: state.canUndo ? () => _feedback(_editor.undo()) : null,
+        onRedo: state.canRedo ? () => _feedback(_editor.redo()) : null,
+        onSave: state.canSave && !drawing ? _save : null,
+        onShare: state.canShare && !drawing ? _share : null,
+      ),
+    );
+  }
+}
+
+extension on BuildContext {
+  T editorValue<T>(T Function(PhotoEditorViewModel) selectValue) =>
+      select(selectValue);
 }
 
 /// いちばん後ろに敷く、強くぼかして暗くした写真。

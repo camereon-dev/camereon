@@ -101,7 +101,7 @@ void main() {
   });
 
   test('a kind missing from the file stays hidden automatically', () async {
-    file().writeAsStringSync(jsonEncode({'autoHide': {}}));
+    file().writeAsStringSync(jsonEncode({'autoHide': <String, bool>{}}));
     expect(
       (await store.load()).autoHideKinds,
       const AppSettings().autoHideKinds,

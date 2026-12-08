@@ -2,18 +2,16 @@ package dev.camereon.camereon.demo
 
 import android.graphics.BitmapFactory
 import java.util.UUID
-import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ContentValues
-import android.content.pm.PackageManager
 import android.content.Intent
 import android.os.Build
+import android.os.Bundle
 import android.os.Environment
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings
-import java.io.File
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -25,12 +23,17 @@ class MainActivity : FlutterActivity() {
     private var photoLibrary: PhotoLibraryChannel? = null
     private val photoPickerRequestCode = 732
     private var pendingPhotoPick: MethodChannel.Result? = null
-    private val savePermissionRequestCode = 731
     private var saveInProgress = false
-    private var pendingSaveBytes: ByteArray? = null
-    private var pendingSaveResult: MethodChannel.Result? = null
-    // The image this activity last added to MediaStore; the only one it shares.
+    // 共有先にはこの画面が直前に保存した写真だけを渡す。
     private var lastSavedUri: Uri? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // 通常のスクリーンショットを許可したまま、履歴用の撮影だけを止める。
+            setRecentsScreenshotEnabled(false)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -45,8 +48,7 @@ class MainActivity : FlutterActivity() {
                 else {
                     pendingPhotoPick = result
                     try {
-                        // System picker grants access to one explicitly chosen
-                        // image. No library-wide storage permission is requested.
+                        // 選んだ写真だけを読み取るため、システムの選択画面を使う。
                         startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                             addCategory(Intent.CATEGORY_OPENABLE)
                             type = "image/*"
@@ -127,25 +129,7 @@ class MainActivity : FlutterActivity() {
                 }
 
                 saveInProgress = true
-                if (Build.VERSION.SDK_INT in Build.VERSION_CODES.M..Build.VERSION_CODES.P &&
-                    checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
-                    PackageManager.PERMISSION_GRANTED
-                ) {
-                    pendingSaveBytes = bytes
-                    pendingSaveResult = result
-                    try {
-                        requestPermissions(
-                            arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
-                            savePermissionRequestCode,
-                        )
-                    } catch (_: Exception) {
-                        pendingSaveBytes = null
-                        pendingSaveResult = null
-                        finishSave(result, "failed")
-                    }
-                } else {
-                    saveToGallery(bytes, result)
-                }
+                saveToGallery(bytes, result)
             }
     }
 
@@ -155,18 +139,7 @@ class MainActivity : FlutterActivity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (photoLibrary?.onPermissionResult(requestCode) == true) return
-        if (requestCode != savePermissionRequestCode) return
-
-        val result = pendingSaveResult ?: return
-        val bytes = pendingSaveBytes
-        pendingSaveResult = null
-        pendingSaveBytes = null
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED && bytes != null) {
-            saveToGallery(bytes, result)
-        } else {
-            finishSave(result, "permissionDenied")
-        }
+        photoLibrary?.onPermissionResult(requestCode)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -182,7 +155,7 @@ class MainActivity : FlutterActivity() {
         Thread {
             try {
                 val bytes = requireNotNull(contentResolver.openInputStream(uri)).use { stream ->
-                    // Bound transfer/memory use even for a provider with no size metadata.
+                    // サイズが不明な写真でも転送量とメモリ使用量を制限する。
                     val output = java.io.ByteArrayOutputStream()
                     val buffer = ByteArray(64 * 1024)
                     while (true) {
@@ -231,9 +204,6 @@ class MainActivity : FlutterActivity() {
         photoLibrary = null
         pendingPhotoPick?.success(null)
         pendingPhotoPick = null
-        pendingSaveResult?.let { finishSave(it, "failed") }
-        pendingSaveResult = null
-        pendingSaveBytes = null
         super.onDestroy()
     }
 
@@ -269,52 +239,32 @@ class MainActivity : FlutterActivity() {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                put(
-                    MediaStore.Images.Media.RELATIVE_PATH,
-                    "${Environment.DIRECTORY_PICTURES}/camereon",
-                )
-                put(MediaStore.Images.Media.IS_PENDING, 1)
-            } else {
-                val directory = File(
-                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
-                    "camereon",
-                )
-                if (!directory.exists() && !directory.mkdirs()) {
-                    throw IllegalStateException("Could not create gallery directory")
-                }
-                put(MediaStore.Images.Media.DATA, File(directory, fileName).absolutePath)
-            }
+            put(
+                MediaStore.Images.Media.RELATIVE_PATH,
+                "${Environment.DIRECTORY_PICTURES}/camereon",
+            )
+            put(MediaStore.Images.Media.IS_PENDING, 1)
         }
 
-        val collection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        } else {
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-        }
+        val collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
         val uri = contentResolver.insert(collection, values)
             ?: throw IllegalStateException("Could not create gallery entry")
         try {
             val output = contentResolver.openOutputStream(uri)
                 ?: throw IllegalStateException("Could not open gallery entry")
             output.use { it.write(bytes) }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val published = contentResolver.update(
-                    uri,
-                    ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-                    null,
-                    null,
-                )
-                check(published == 1) { "Could not publish gallery entry" }
-            }
+            val published = contentResolver.update(
+                uri,
+                ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                null,
+                null,
+            )
+            check(published == 1) { "Could not publish gallery entry" }
         } catch (error: Exception) {
             try {
                 contentResolver.delete(uri, null, null)
             } catch (_: Exception) {
-                // Preserve the original failure even when cleanup is rejected.
-            }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                values.getAsString(MediaStore.Images.Media.DATA)?.let { File(it).delete() }
+                // 後始末に失敗しても元の例外を伝える。
             }
             throw error
         }
