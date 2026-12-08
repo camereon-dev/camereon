@@ -294,8 +294,10 @@ void main() {
       expect(editor.painter(tester).regions.length, 2);
       await chip('address');
       expect(editor.painter(tester).regions, isEmpty);
-      await chip('all');
-      expect(editor.painter(tester).regions.length, 3);
+      // 全種類をまとめて隠すボタンはない
+      expect(find.byKey(const ValueKey('kind-chip-all')), findsNothing);
+      await chip('face');
+      expect(editor.painter(tester).regions, [faceRegion]);
       await editor.tapText(tester, '取り消す');
       expect(editor.painter(tester).regions, isEmpty);
       await chip('face');

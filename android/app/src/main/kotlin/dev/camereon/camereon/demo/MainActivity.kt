@@ -7,7 +7,6 @@ import android.content.ClipData
 import android.content.ContentValues
 import android.content.Intent
 import android.os.Build
-import android.os.Bundle
 import android.os.Environment
 import android.net.Uri
 import android.provider.MediaStore
@@ -26,14 +25,6 @@ class MainActivity : FlutterActivity() {
     private var saveInProgress = false
     // 共有先にはこの画面が直前に保存した写真だけを渡す。
     private var lastSavedUri: Uri? = null
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // 通常のスクリーンショットを許可したまま、履歴用の撮影だけを止める。
-            setRecentsScreenshotEnabled(false)
-        }
-    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

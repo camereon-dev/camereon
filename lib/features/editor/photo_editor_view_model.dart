@@ -193,10 +193,10 @@ class PhotoEditorViewModel extends ChangeNotifier {
     return true;
   }
 
-  /// [kind] の枠すべてに [toggle] する。null ならすべての種類が対象。
-  bool toggleKind(CandidateKind? kind) => toggle({
+  /// [kind] の枠すべてに [toggle] する。
+  bool toggleKind(CandidateKind kind) => toggle({
     for (final c in candidates)
-      if (kind == null || c.kind == kind) c,
+      if (c.kind == kind) c,
   });
 
   bool addStroke(HideRegion stroke) {

@@ -37,7 +37,7 @@ class EditorDock extends StatelessWidget {
 
   /// After saving, the primary action is sharing instead of saving.
   final bool saved;
-  final ValueChanged<CandidateKind?>? onToggleKind;
+  final ValueChanged<CandidateKind>? onToggleKind;
   final ValueChanged<EditTool>? onTool;
   final VoidCallback? onUndo;
   final VoidCallback? onRedo;
@@ -151,7 +151,7 @@ class _ToolButton extends StatelessWidget {
   );
 }
 
-/// One tap hides every frame of a kind (or all of them); tap again to show.
+/// 1回のタップで、その種類の枠をまとめて隠す。もう1回で表示に戻す。
 class _KindChips extends StatelessWidget {
   const _KindChips({
     required this.candidates,
@@ -161,15 +161,11 @@ class _KindChips extends StatelessWidget {
 
   final List<RegionCandidate> candidates;
   final Set<RegionCandidate> selected;
-  final ValueChanged<CandidateKind?>? onToggle;
+  final ValueChanged<CandidateKind>? onToggle;
 
   @override
   Widget build(BuildContext context) {
-    final counts = <CandidateKind?, (int, int)>{};
-    counts[null] = (
-      candidates.length,
-      candidates.where(selected.contains).length,
-    );
+    final counts = <CandidateKind, (int, int)>{};
     for (final kind in CandidateKind.values) {
       final frames = candidates.where((c) => c.kind == kind);
       if (frames.isNotEmpty) {
@@ -182,14 +178,12 @@ class _KindChips extends StatelessWidget {
       child: Row(
         children: [
           for (final entry in counts.entries)
-            // "All" only when there is more than one kind.
-            if (entry.key != null || counts.length > 2)
-              _KindChip(
-                kind: entry.key,
-                total: entry.value.$1,
-                hidden: entry.value.$2,
-                onToggle: onToggle,
-              ),
+            _KindChip(
+              kind: entry.key,
+              total: entry.value.$1,
+              hidden: entry.value.$2,
+              onToggle: onToggle,
+            ),
         ],
       ),
     );
@@ -204,19 +198,18 @@ class _KindChip extends StatelessWidget {
     required this.onToggle,
   });
 
-  final CandidateKind? kind;
+  final CandidateKind kind;
   final int total;
   final int hidden;
-  final ValueChanged<CandidateKind?>? onToggle;
+  final ValueChanged<CandidateKind>? onToggle;
 
   @override
   Widget build(BuildContext context) {
-    final kind = this.kind;
     final all = hidden == total;
-    final label = kind == null ? 'すべて' : kind.label;
+    final label = kind.label;
     final color = all ? const Color(0xFF142A25) : Colors.white;
     return Padding(
-      key: ValueKey('kind-chip-${kind?.name ?? 'all'}'),
+      key: ValueKey('kind-chip-${kind.name}'),
       padding: const EdgeInsets.symmetric(horizontal: 2),
       child: Semantics(
         button: true,
@@ -248,9 +241,7 @@ class _KindChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  kind == null
-                      ? Icons.select_all_rounded
-                      : _kindIcons[kind] ?? Icons.crop_square_rounded,
+                  _kindIcons[kind] ?? Icons.crop_square_rounded,
                   size: 18,
                   color: color,
                 ),
