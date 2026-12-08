@@ -292,13 +292,13 @@ void main() {
     processor = _TooLarge();
     final tooLarge = create();
     await tooLarge.load();
-    expect(tooLarge.loadError, '写真のサイズが対応上限を超えています');
+    expect(tooLarge.loadError, LoadFailure.tooLarge);
     expect(tooLarge.canEdit, isFalse);
 
     processor = FakeProcessor(200, 100)..failLoad = true;
     final unreadable = create();
     await unreadable.load();
-    expect(unreadable.loadError, '写真を読み込めませんでした');
+    expect(unreadable.loadError, LoadFailure.unreadable);
   });
 
   test('closing deletes a captured temporary file', () async {

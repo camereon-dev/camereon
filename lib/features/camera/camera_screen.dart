@@ -36,21 +36,14 @@ class _CameraScreenState extends State<CameraScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _camera.addListener(_changed);
     _camera.openCamera();
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _camera
-      ..removeListener(_changed)
-      ..dispose();
+    _camera.dispose();
     super.dispose();
-  }
-
-  void _changed() {
-    if (mounted) setState(() {});
   }
 
   @override
@@ -125,92 +118,121 @@ class _CameraScreenState extends State<CameraScreen>
 
   @override
   Widget build(BuildContext context) {
-    final controller = _camera.preview;
-    final issue = _camera.issue;
-    final rotation = _camera.rotation;
-
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light,
-      child: Scaffold(
-        backgroundColor: Colors.black,
-        body: SafeArea(
-          child: CameraLayout(
-            previewAspectRatio: issue == null && controller != null
-                ? 1 / controller.value.aspectRatio
+    final preview = Builder(builder: _buildPreview);
+    final topBar = Align(
+      alignment: Alignment.centerRight,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: _rotatingButton(_buildSettingsButton),
+      ),
+    );
+    final controls = Row(
+      children: [
+        Expanded(child: Center(child: _rotatingButton(_buildLibraryButton))),
+        Builder(
+          builder: (context) => ShutterButton(
+            onPressed: context.cameraValue((c) => c.canTakePicture)
+                ? _takePicture
                 : null,
-            preview: issue != null
-                ? CameraMessage(
-                    issue: issue,
-                    onRetry: _camera.openCamera,
-                    onOpenSettings: _camera.openSystemSettings,
-                  )
-                : controller == null
-                ? const SizedBox.expand()
-                : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      controller.buildPreview(),
-                      if (_camera.settings.showGrid)
-                        const IgnorePointer(
-                          child: CustomPaint(
-                            key: ValueKey('camera-grid'),
-                            painter: CameraGridPainter(),
-                          ),
-                        ),
-                    ],
-                  ),
-            topBar: ValueListenableBuilder<int>(
-              valueListenable: rotation,
-              builder: (context, _, _) => Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: RoundButton(
-                    label: '設定',
-                    icon: Icons.settings_outlined,
-                    size: 44,
-                    turns: rotation.iconTurns,
-                    onPressed: _camera.busy ? null : _openSettings,
-                  ),
-                ),
-              ),
-            ),
-            controls: ValueListenableBuilder<int>(
-              valueListenable: rotation,
-              builder: (context, _, _) => Row(
-                children: [
-                  Expanded(
-                    child: Center(
-                      child: LibraryButton(
-                        thumbnail: _camera.thumbnail,
-                        turns: rotation.iconTurns,
-                        onPressed: _camera.busy ? null : _openPhoto,
-                      ),
-                    ),
-                  ),
-                  ShutterButton(
-                    onPressed: _camera.canTakePicture ? _takePicture : null,
-                  ),
-                  Expanded(
-                    child: Center(
-                      child: RoundButton(
-                        label: 'カメラを切り替える',
-                        icon: Icons.cameraswitch_rounded,
-                        iconKey: const ValueKey('camera-switch-icon'),
-                        turns: rotation.iconTurns,
-                        onPressed:
-                            issue == null && _camera.canSwitch && !_camera.busy
-                            ? _camera.switchLens
-                            : null,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+          ),
+        ),
+        Expanded(child: Center(child: _rotatingButton(_buildSwitchButton))),
+      ],
+    );
+    return ChangeNotifierProvider.value(
+      value: _camera,
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: Colors.black,
+          body: SafeArea(
+            child: Builder(
+              builder: (context) {
+                final ratio = context.cameraValue((c) {
+                  final controller = c.preview;
+                  return c.issue == null && controller != null
+                      ? 1 / controller.value.aspectRatio
+                      : null;
+                });
+                return CameraLayout(
+                  previewAspectRatio: ratio,
+                  preview: preview,
+                  topBar: topBar,
+                  controls: controls,
+                );
+              },
             ),
           ),
         ),
       ),
     );
   }
+
+  Widget _buildPreview(BuildContext context) {
+    final issue = context.cameraValue((c) => c.issue);
+    if (issue != null) {
+      return CameraMessage(
+        issue: issue,
+        onRetry: _camera.openCamera,
+        onOpenSettings: _camera.openSystemSettings,
+      );
+    }
+    final controller = context.cameraValue((c) => c.preview);
+    if (controller == null) return const SizedBox.expand();
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        controller.buildPreview(),
+        Builder(
+          builder: (context) => context.cameraValue((c) => c.settings.showGrid)
+              ? const IgnorePointer(
+                  child: CustomPaint(
+                    key: ValueKey('camera-grid'),
+                    painter: CameraGridPainter(),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ],
+    );
+  }
+
+  Widget _rotatingButton(Widget Function(BuildContext, double) buildButton) =>
+      ValueListenableBuilder<int>(
+        valueListenable: _camera.rotation,
+        builder: (context, _, _) =>
+            buildButton(context, _camera.rotation.iconTurns),
+      );
+
+  Widget _buildSettingsButton(BuildContext context, double turns) =>
+      RoundButton(
+        label: '設定',
+        icon: Icons.settings_outlined,
+        size: 44,
+        turns: turns,
+        onPressed: context.cameraValue((c) => c.busy) ? null : _openSettings,
+      );
+
+  Widget _buildLibraryButton(BuildContext context, double turns) =>
+      LibraryButton(
+        thumbnail: context.cameraValue((c) => c.thumbnail),
+        turns: turns,
+        onPressed: context.cameraValue((c) => c.busy) ? null : _openPhoto,
+      );
+
+  Widget _buildSwitchButton(BuildContext context, double turns) => RoundButton(
+    label: 'カメラを切り替える',
+    icon: Icons.cameraswitch_rounded,
+    iconKey: const ValueKey('camera-switch-icon'),
+    turns: turns,
+    onPressed:
+        context.cameraValue((c) => c.issue == null && c.canSwitch && !c.busy)
+        ? _camera.switchLens
+        : null,
+  );
+}
+
+extension on BuildContext {
+  T cameraValue<T>(T Function(CameraViewModel) selectValue) =>
+      select(selectValue);
 }

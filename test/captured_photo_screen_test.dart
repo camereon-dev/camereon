@@ -26,7 +26,12 @@ void main() {
         autoHideKinds: const {},
       );
       expect(find.byTooltip('一部を検出できませんでした'), findsOneWidget);
+      final backdrop = find.byWidgetPredicate(
+        (widget) => widget is Image && widget.fit == BoxFit.cover,
+      );
+      final originalBackdropImage = tester.widget(backdrop);
       await tapPixel(tester, const Offset(50, 40));
+      expect(tester.widget(backdrop), same(originalBackdropImage));
       final selected = painter(tester).regions.single;
       texts.partial = false;
       await tapText(tester, '一部を検出できませんでした');
@@ -132,9 +137,11 @@ void main() {
   testWidgets('load errors can retry', (tester) async {
     final processor = FakeProcessor(200, 100)..failLoad = true;
     await open(tester, processor, FakeSaver());
+    expect(find.text('写真を読み込めませんでした'), findsOneWidget);
     expect(find.text('再試行'), findsOneWidget);
     processor.failLoad = false;
     await tapText(tester, '再試行');
+    expect(find.text('写真を読み込めませんでした'), findsNothing);
     expect(find.bySemanticsLabel('撮影した写真'), findsOneWidget);
   });
 

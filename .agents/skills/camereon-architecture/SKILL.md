@@ -87,6 +87,7 @@ Model       core/                                           データと判定�
 
 ## Service と AppServices
 
+- `dart:io`・`package:path_provider/`・`package:camera/`・`rootBundle` は `lib/services/` で使う。A4 で移す既存箇所は `test/architecture_test.dart` に列挙している。
 - MethodChannel を作るのは `services/` だけ。チャネル名は `dev.camereon/<機能名>`。camera などのプラグインを使うのも Service（`CameraSessionService`、`SamplePhotoService`）。
 - すべての Service は `AppServices`（`services/app_services.dart`）にまとまっている。`main()` が実機用を1回だけ作り、`AppScope`（`lib/app.dart`）が provider で全画面に配る。新しく足すものも必ずここに入れる。
 - 画面や写真ごとに状態を持つもの（`CameraSessionService`、`DeviceRotationService`、`FrostedPreviewer`）は、インスタンスではなく作る関数で持たせる（`camera(resolution:)`、`rotation()`、`previewer()`）。共有すると前の画面・写真の状態が残る。

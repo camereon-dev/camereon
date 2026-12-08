@@ -3,52 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/photo/frosted_preview.dart';
 import '../../../core/photo/hide_region.dart';
 import '../../../ui/glass_photo_chrome.dart';
-
-/// The stroke under the finger. Repaints only the selection layer and the
-/// loupe as it grows; [drawing] changes only when a stroke starts or ends.
-class LiveStroke extends ChangeNotifier {
-  final List<Offset> points = [];
-  double radius = 0;
-  bool reveal = false;
-  Offset? finger;
-  bool get active => points.isNotEmpty;
-
-  /// Whether a stroke is in progress, for controls that wait for it.
-  final ValueNotifier<bool> drawing = ValueNotifier(false);
-
-  void start(Offset point, double radius, bool reveal, Offset finger) {
-    points
-      ..clear()
-      ..add(point);
-    this.radius = radius;
-    this.reveal = reveal;
-    this.finger = finger;
-    drawing.value = true;
-    notifyListeners();
-  }
-
-  void extend(Offset point, Offset finger) {
-    this.finger = finger;
-    if ((point - points.last).distance >= radius * .35 &&
-        points.length < 4000) {
-      points.add(point);
-    }
-    notifyListeners();
-  }
-
-  void clear() {
-    points.clear();
-    finger = null;
-    drawing.value = false;
-    notifyListeners();
-  }
-
-  @override
-  void dispose() {
-    drawing.dispose();
-    super.dispose();
-  }
-}
+import '../live_stroke.dart';
 
 /// Hidden areas, in order: the frosted texture once ready, an opaque cover
 /// until then, so the original never shows through while patches are being
