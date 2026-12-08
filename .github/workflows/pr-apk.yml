@@ -18,7 +18,8 @@ jobs:
   build:
     name: Build PR APK
     # フォークからの PR には Release・コメントの権限がないため配らない
-    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    # Dependabot の PR は書き込み権限がなく Release を作れないため配らない
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -94,7 +95,7 @@ jobs:
 
   cleanup:
     name: Remove PR APK
-    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
