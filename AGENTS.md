@@ -59,5 +59,6 @@ Model       lib/core/            データと判定ルール（住所・番号�
 |---|---|
 | `.agents/skills/camereon-architecture/SKILL.md` | `lib/`・ネイティブ・テストを追加・変更・リファクタリング・レビューするとき |
 | `.agents/skills/camereon-pr-workflow/SKILL.md` | ブランチ・コミット・PR・実機確認・マージ・CI の対応をするとき。コミットの分け方とメッセージの書式もここ |
+| `.agents/skills/camereon-review/SKILL.md` | PR やブランチの変更をレビューするとき、PR を出す前に見直すとき |
 
 決まりを変えたら、このファイル・該当する skill・`docs/architecture.md` を同じ PR で更新する。
