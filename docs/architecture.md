@@ -31,6 +31,8 @@ UseCase は「2つ以上の Service をまたぐ手順・使い回す手順」�
 
 ## 外部とのやり取り
 
+端末・ファイル・アセットへのアクセス（`dart:io`、`package:path_provider/`、`package:camera/`、`rootBundle`）は `lib/services/` に置く。A4 で移す既存箇所は `test/architecture_test.dart` にファイルとルールの組で列挙している。
+
 すべての Service は `AppServices` にまとまっている。`main()` が実機用の `AppServices` と `SettingsRepository` を1回だけ作り、`AppScope`（`lib/app.dart`）が [provider](https://pub.dev/packages/provider) で全画面に配る。
 
 ```dart

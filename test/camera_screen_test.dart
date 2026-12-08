@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:camera_platform_interface/camera_platform_interface.dart';
@@ -468,7 +469,10 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const ocr = MethodChannel('dev.camereon/japanese_ocr');
     const saver = MethodChannel('dev.camereon/photo_saver');
-    messenger.setMockMethodCallHandler(ocr, (_) async => {'lines': []});
+    messenger.setMockMethodCallHandler(
+      ocr,
+      (_) async => {'lines': <List<Map<String, Object?>>>[]},
+    );
     var saved = 0;
     messenger.setMockMethodCallHandler(saver, (call) async {
       saved++;
@@ -542,6 +546,7 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const library = MethodChannel('dev.camereon/photo_library');
     final requests = <bool>[];
+    final thumbnailReady = Completer<void>();
     final png = await tester.runAsync(() async {
       final recorder = PictureRecorder();
       Canvas(recorder).drawColor(Colors.orange, BlendMode.src);
@@ -553,12 +558,18 @@ void main() {
     messenger.setMockMethodCallHandler(library, (call) async {
       expect(call.method, 'latestThumbnail');
       requests.add((call.arguments as Map)['request'] as bool);
+      await thumbnailReady.future;
       return {'access': 'granted', 'bytes': png};
     });
     addTearDown(() => messenger.setMockMethodCallHandler(library, null));
     useCamera(FakeCameraPlatform());
 
     await tester.pumpWidget(testApp());
+    await tester.pumpAndSettle();
+    final preview = find.byKey(const ValueKey('preview-0'));
+    final originalPreview = tester.widget(preview);
+    expect(find.byKey(const ValueKey('library-thumbnail')), findsNothing);
+    thumbnailReady.complete();
     for (var i = 0; i < 50; i++) {
       if (find
           .byKey(const ValueKey('library-thumbnail'))
@@ -573,6 +584,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('library-thumbnail')), findsOneWidget);
+    expect(tester.widget(preview), same(originalPreview));
     // Asks once after the camera opened, then only refreshes on return.
     expect(requests, [true]);
 

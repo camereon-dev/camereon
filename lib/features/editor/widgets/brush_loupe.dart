@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../ui/glass_photo_chrome.dart';
+import '../live_stroke.dart';
 import 'editor_canvas.dart';
-import 'selection_painter.dart';
 
 /// A magnified view above the finger while painting, so the spot being
 /// painted is never hidden under it. The ring shows the brush size. Place it

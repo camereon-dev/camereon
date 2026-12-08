@@ -19,7 +19,7 @@ class PlatformFaceDetector implements PhotoFaceDetector {
   @override
   Future<List<FaceCandidate>> detect(SourcePhoto source) async {
     final pixels = await _pixels(source);
-    final result = await _channel.invokeMapMethod<String, dynamic>('detect', {
+    final result = await _channel.invokeMapMethod<String, Object?>('detect', {
       'bytes': pixels.bytes,
       'width': pixels.width,
       'height': pixels.height,
@@ -30,12 +30,15 @@ class PlatformFaceDetector implements PhotoFaceDetector {
     final height = result['height'] as int;
     if (width <= 0 || height <= 0) throw const FormatException('Invalid size');
     final candidates = <FaceCandidate>[];
-    for (final raw in result['faces'] as List) {
+    for (final raw in result['faces'] as List<Object?>) {
       // Each face is its bounds, optionally with the face outline
       // ({bounds: [l, t, r, b], contour: [x0, y0, x1, y1, ...]}).
       final (bounds, contour) = switch (raw) {
-        {'bounds': final List b} => (b, raw['contour'] as List?),
-        final List b => (b, null),
+        {'bounds': final List<Object?> b} => (
+          b,
+          raw['contour'] as List<Object?>?,
+        ),
+        final List<Object?> b => (b, null),
         _ => throw const FormatException('Invalid face'),
       };
       final values = bounds.cast<num>();

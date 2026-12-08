@@ -31,6 +31,7 @@ Service     lib/services/        端末・ファイル・OCR・カメラ。Metho
 Model       lib/core/            データと判定ルール（住所・番号・顔）。他の層に依存しない
 ```
 
+- `dart:io`・`package:path_provider/`・`package:camera/`・`rootBundle` は `lib/services/` で使う。A4 で移す既存箇所は `test/architecture_test.dart` に列挙している。
 - 依存は上から下へ一方向。`test/architecture_test.dart` が検査する。テストが落ちたら置き場所を見直す。
 - View は配置・ダイアログ・メッセージ・触覚フィードバック・画面遷移だけ。状態と段取りは ViewModel に置く。ViewModel は Widget・BuildContext・provider を知らない。
 - ロジックと認識は ViewModel・UseCase・Model の単体テストで確かめる。Widget テストは表示と操作だけにする。

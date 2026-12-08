@@ -20,6 +20,7 @@ import 'detection_session.dart';
 import 'frosted_patch_cache.dart';
 import 'mask_history.dart';
 
+export '../../usecases/load_photo.dart' show LoadFailure;
 export '../../usecases/save_redacted_photo.dart' show SaveOutcome;
 
 /// 編集画面で1枚の写真を扱う。読み込み・検出した枠・隠す範囲と元に戻す・保存と共有。
@@ -82,7 +83,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
 
   SourcePhoto? _source;
   bool _busy = true;
-  String? _loadError;
+  LoadFailure? _loadError;
   RedactedJpeg? _savedJpeg;
   bool _disposed = false;
 
@@ -94,8 +95,8 @@ class PhotoEditorViewModel extends ChangeNotifier {
   /// 読み込み中か保存中。この間はほかの操作を始めない。
   bool get busy => _busy;
 
-  /// 読み込めなかった理由の文言。読み込めたら null。
-  String? get loadError => _loadError;
+  /// 写真を読み込めなかった理由。読み込み中・成功時は null。
+  LoadFailure? get loadError => _loadError;
 
   List<RegionCandidate> get candidates => _detection.candidates;
   Set<RegionCandidate> get selected => _history.selected;
@@ -140,10 +141,8 @@ class PhotoEditorViewModel extends ChangeNotifier {
         _history.reset(initial.where(_shouldHide));
         _patches.update(regions);
         unawaited(_patches.load(source));
-      case PhotoLoadFailed(reason: LoadFailure.tooLarge):
-        _loadError = '写真のサイズが対応上限を超えています';
-      case PhotoLoadFailed():
-        _loadError = '写真を読み込めませんでした';
+      case PhotoLoadFailed(:final reason):
+        _loadError = reason;
     }
     _busy = false;
     notifyListeners();
