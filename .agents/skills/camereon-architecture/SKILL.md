@@ -1,6 +1,6 @@
 ---
 name: camereon-architecture
-description: camereon（写真の個人情報を隠す Flutter アプリ）のコードをどこに書くか・どう分けるか・どうテストするか・コメントをどう書くかの決まり（View / ViewModel / UseCase / Repository / Service / Model）。lib/ 以下の Dart、Android（Kotlin）/ iOS（Swift）のネイティブ、テストを追加・変更・リファクタリング・レビューするときは必ず使う。「この処理どこに置く？」「新しい機能を足したい」「ViewModel を作りたい」「ネイティブの機能を呼びたい」「検出を増やしたい」「画面が大きくなった」「設定を追加」「テストを書きたい」「PR をレビューして」など、ファイル名や層の名前が出なくても camereon のコードに触るなら使う。
+description: camereon（写真の個人情報を隠す Flutter アプリ）のコードをどこに書くか・どう分けるか・どうテストするか・コメントをどう書くかの決まり（View / ViewModel / UseCase / Repository / Service / Model）。lib/ 以下の Dart、Android（Kotlin）/ iOS（Swift）のネイティブ、テストを追加・変更・リファクタリング・レビューするときは必ず使う。「この処理どこに置く？」「新しい機能を足したい」「ViewModel を作りたい」「ネイティブの機能を呼びたい」「検出を増やしたい」「画面が大きくなった」「設定を追加」「テストを書きたい」など、ファイル名や層の名前が出なくても camereon のコードに触るなら使う。変更のレビューでは camereon-review と一緒に使う。
 ---
 
 # camereon のアーキテクチャ
@@ -168,15 +168,6 @@ if (... && !_camera.closed) openCamera();
 - 文字サイズ2倍・小さい画面（320×568）で崩れないことを Widget テストで確かめている。新しい画面も同じテストを足す。
 - 色やガラス調の部品は `lib/ui/glass_photo_chrome.dart`（`glassMint`、`PhotoGlass`、`GlassIconButton`）を使う。
 
-## レビューの観点
+## レビュー
 
-PR をレビューするときは、上の決まりに加えて次を確かめる。
-
-- 層の向きと置き場所（`flutter test test/architecture_test.dart`）
-- 不変条件 1〜6 への影響と、その場合のテスト
-- View に判定や状態が入っていないか、ViewModel に Widget・BuildContext・Navigator が入っていないか
-- ロジックの確認を Widget テストでしていないか（ViewModel・UseCase・Model のテストにできないか）
-- 非同期処理の破棄後の扱い、`dispose` 漏れ
-- 端末側の変更があるのに実機確認の記載がないもの
-- iOS の Swift ファイルを足した・消したのに `ios/Runner.xcodeproj/project.pbxproj` を変えていないもの（ビルドが壊れる）
-- 新しく書いたコメントが日本語の1行で、「なぜ・何のため」になっているか
+レビューの手順・観点・指摘の書き方は `camereon-review` skill にまとめている。上の決まりはその「層の決まり」「テスト」の根拠になる。

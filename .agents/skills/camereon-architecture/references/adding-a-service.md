@@ -73,7 +73,7 @@ late final _viewModel = SaveViewModel.of(context.read<AppServices>());
 ## 5. iOS 側
 
 - 写真まわりは `ios/Runner/PhotoBridge.swift`、検出は `DetectionBridge.swift`、小さいものは `AppDelegate.didInitializeImplicitFlutterEngine` に足す。
-- **新しい Swift ファイルを作ったら `ios/Runner.xcodeproj/project.pbxproj` に登録する**（PBXBuildFile・PBXFileReference・グループ・Sources の4か所）。登録漏れはビルドエラーになり、Xcode のない環境では気づけない。できれば既存ファイルに書く。
+- **新しい Swift ファイルを作ったら `ios/Runner.xcodeproj/project.pbxproj` に登録する**（PBXBuildFile・PBXFileReference・グループ・Sources の4か所）。登録漏れは iOS のビルドエラーになる。PR の CI（Build unsigned iOS release）で分かるが、往復に時間がかかるので、できれば既存ファイルに書く。
 - 結果は main スレッドで返す（`DispatchQueue.main.async { result(...) }`）。
 - 新しい権限は `Info.plist` に用途の文言（日本語）を足す。
 

@@ -15,10 +15,9 @@ Claude Code・Codex など、このリポジトリで作業するエージェン
 mise run check                     # format の検査・flutter analyze・flutter test（PR 前に必ず）
 dart format lib test integration_test
 flutter test test/architecture_test.dart   # 層の決まりの検査
-flutter build apk --release --target-platform android-arm64   # Kotlin・Manifest を変えたとき
 ```
 
-エミュレーターでの確認は既定では行わない。実機確認は PR に自動で付く「Android 確認用 APK」で行う。
+APK・iOS のビルドとエミュレーターでの確認は、ローカルでは行わない。PR を出すと CI が Android・iOS をビルドし、実機確認は PR に自動で付く「Android 確認用 APK」で行う。
 
 ## コードの置き場所
 
@@ -59,6 +58,17 @@ Model       lib/core/            データと判定ルール（住所・番号�
 | skill | 読むとき |
 |---|---|
 | `.agents/skills/camereon-architecture/SKILL.md` | `lib/`・ネイティブ・テストを追加・変更・リファクタリング・レビューするとき |
-| `.agents/skills/camereon-pr-workflow/SKILL.md` | ブランチ・コミット・PR・実機確認・マージ・CI の対応をするとき |
+| `.agents/skills/camereon-pr-workflow/SKILL.md` | ブランチ・コミット・PR・実機確認・マージ・CI の対応をするとき。コミットの分け方とメッセージの書式もここ |
+| `.agents/skills/camereon-review/SKILL.md` | PR やブランチの変更をレビューするとき、PR を出す前に見直すとき |
 
 決まりを変えたら、このファイル・該当する skill・`docs/architecture.md` を同じ PR で更新する。
+
+### skill を作る・直すとき
+
+skill-creator を使う（Claude Code は `skill-creator` プラグイン、Codex は組み込みの `skill-creator`）。手順を思いつきで書くと、呼ばれない skill や、読んでも動けない skill になりやすいため。
+
+- 置き場所は `.agents/skills/<camereon-〜>/SKILL.md`。長い手順や例は同じ場所の `references/` に分け、SKILL.md からいつ読むかを書く。
+- `description` に「何をするか」と「いつ使うか」を、ユーザーが実際に言いそうな言い回しつきで書く。skill が呼ばれるかどうかはここだけで決まる。空白の後の `#`（「PR #12」など）は YAML のコメントになり、そこから後ろが消えるので書かない。
+- 本文は日本語で、命令だけでなく理由を書く。`AGENTS.md` や他の skill と同じことを繰り返さず、参照する。
+- 足したら上の表と `CONTRIBUTING.md` の一覧に加える。
+- 作ったら、実際の PR やブランチを題材にサブエージェントで1回使わせ、迷った点を聞いて直す。
