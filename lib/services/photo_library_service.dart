@@ -1,19 +1,22 @@
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// How much of the photo library the app may read.
+/// アプリが写真ライブラリを読み取れる範囲。
 enum LibraryAccess { granted, limited, denied, unknown }
 
-/// The device photo library, newest first. Only thumbnails are read for
-/// browsing; a full image is read once the user picks it.
+/// 写真ライブラリを新しい順に表示し、選ばれた写真を編集用に読み取る。
 class PhotoLibraryService {
   PhotoLibraryService({MethodChannel? channel})
-    : _channel = channel ?? const MethodChannel('dev.camereon/photo_library');
+    : _channel =
+          channel ??
+          (defaultTargetPlatform == TargetPlatform.android
+              ? null
+              : const MethodChannel('dev.camereon/photo_library'));
 
-  final MethodChannel _channel;
+  final MethodChannel? _channel;
 
-  // Scrolling back and forth must not decode the same cells again.
-  // Map literals keep insertion order, so the first key is the oldest.
+  // スクロールで同じ写真を何度も読み込まないようにする。
   final _thumbnails = <String, Uint8List>{};
   static const _cachedThumbnails = 400;
 
@@ -24,13 +27,12 @@ class PhotoLibraryService {
     _ => LibraryAccess.unknown,
   };
 
-  /// The newest photo for the library button. Asks for access when [request]
-  /// is set and the platform has not asked before.
+  /// 一覧ボタンに表示する最新写真を読み取り、初回は [request] に応じて許可を求める。
   Future<({LibraryAccess access, Uint8List? bytes})> latestThumbnail({
     required int size,
     required bool request,
   }) async {
-    final reply = await _channel.invokeMapMethod<String, Object?>(
+    final reply = await _channel?.invokeMapMethod<String, Object?>(
       'latestThumbnail',
       {'size': size, 'request': request},
     );
@@ -45,7 +47,7 @@ class PhotoLibraryService {
     int offset = 0,
     int limit = 120,
   }) async {
-    final reply = await _channel.invokeMapMethod<String, Object?>('recent', {
+    final reply = await _channel?.invokeMapMethod<String, Object?>('recent', {
       'offset': offset,
       'limit': limit,
     });
@@ -60,7 +62,7 @@ class PhotoLibraryService {
   Future<Uint8List?> thumbnail(String id, {int size = 256}) async {
     final cached = _thumbnails.remove(id);
     if (cached != null) return _thumbnails[id] = cached;
-    final bytes = await _channel.invokeMethod<Uint8List>('thumbnail', {
+    final bytes = await _channel?.invokeMethod<Uint8List>('thumbnail', {
       'id': id,
       'size': size,
     });
@@ -73,7 +75,7 @@ class PhotoLibraryService {
   }
 
   Future<Uint8List> image(String id) async {
-    final bytes = await _channel.invokeMethod<Uint8List>('image', {'id': id});
+    final bytes = await _channel?.invokeMethod<Uint8List>('image', {'id': id});
     if (bytes == null || bytes.isEmpty) {
       throw PlatformException(code: 'failed', message: 'Photo is empty');
     }
@@ -81,8 +83,7 @@ class PhotoLibraryService {
   }
 }
 
-/// A library photo that is read only when the editor asks for its bytes, so
-/// the editor can open at once.
+/// 編集画面をすぐ開けるように、バイト列が必要になってから写真を読み取る。
 class LibraryPhoto extends XFile {
   LibraryPhoto(this.library, this.id) : super('', name: 'library_photo');
 
