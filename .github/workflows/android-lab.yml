@@ -1,0 +1,81 @@
+name: Android Lab preview
+
+on:
+  workflow_run:
+    workflows: [PR APK]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+
+jobs:
+  deploy:
+    name: Enqueue Android Lab preview
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0].number > 0
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment:
+      name: android-lab
+      url: https://android.youkan.uk
+    concurrency:
+      group: android-lab-pr-${{ github.event.workflow_run.pull_requests[0].number }}
+      cancel-in-progress: true
+    env:
+      PREVIEW_RUN_ID: ${{ github.event.workflow_run.id }}
+      PREVIEW_SHA: ${{ github.event.workflow_run.head_sha }}
+      PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+    steps:
+      - name: Check the current PR and artifact
+        id: preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" \
+            --jq 'select(.state == "open" and .base.ref == "main" and .head.repo.full_name == .base.repo.full_name) | .head.sha')"
+          artifacts="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN_ID/artifacts" \
+            -f name=camereon-pr-apk --jq '.artifacts[] | select(.expired == false) | .id')"
+          if [[ "$head" == "$PREVIEW_SHA" && -n "$artifacts" ]]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        if: steps.preview.outputs.deploy == 'true'
+        with:
+          name: camereon-pr-apk
+          path: dist/preview
+          run-id: ${{ env.PREVIEW_RUN_ID }}
+          github-token: ${{ github.token }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: steps.preview.outputs.deploy == 'true'
+        with:
+          repository: ieyoukan/home-manifests
+          ref: 3441033d0b1113d04511ddb82f9d59cb77776653
+          sparse-checkout: apps/android-lab/ci
+          persist-credentials: false
+          path: lab-tools
+      - name: Upload PR APK and camera sample
+        if: steps.preview.outputs.deploy == 'true'
+        env:
+          ANDROID_LAB_URL: https://android.youkan.uk
+          ANDROID_LAB_DEPLOY_TOKEN: ${{ secrets.ANDROID_LAB_DEPLOY_TOKEN }}
+          CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
+          CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
+        run: |
+          : "${ANDROID_LAB_DEPLOY_TOKEN:?Android Lab API キーが未設定です}"
+          : "${CF_ACCESS_CLIENT_ID:?Cloudflare Access Client ID が未設定です}"
+          : "${CF_ACCESS_CLIENT_SECRET:?Cloudflare Access Client Secret が未設定です}"
+          shopt -s nullglob
+          apks=(dist/preview/*.apk)
+          camera="dist/preview/camera-sample.png"
+          if [[ ${#apks[@]} -ne 1 || ! -f "${apks[0]}" || -L "${apks[0]}" || ! -f "$camera" || -L "$camera" ]]; then
+            echo '確認用 APK とカメラ画像を取得できませんでした' >&2
+            exit 1
+          fi
+          python3 lab-tools/apps/android-lab/ci/deploy.py "${apks[0]}" \
+            --camera "$camera" --commit "$PREVIEW_SHA" \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN_ID"

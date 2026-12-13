@@ -45,6 +45,7 @@ mise run check
 
 Android・iOS のビルドは PR ごとに CI が行うので、ローカルでビルドしなくてよい。OS 固有の設定や依存を変更したら、CI のビルドが通ることと確認用 APK での動作を確かめる。
 実機での確認は、PR に自動で付く「Android 確認用 APK」のリンクから入れて行う（[ベータ版の運用](docs/beta-releases.md)）。エミュレーターでの確認は必須にしない。
+実機が手元にないときは、PR の「Android Lab で開く」から開発チームの GitHub アカウントでログインし、表示されたコミットを確認して端末を予約する。背面カメラには架空の配送ラベルが映る。端末は共用なので、利用が終わったら予約を終了する。
 統合テストが必要なときはローカル（`mise run device-test`）で行う。
 `.github/workflows/mobile.yml` は静的解析・画面テストとベータ版の公開を行う。
 デモ APK は `.github/workflows/android-demo.yml` を手動実行する（ビルド設定を変える PR では自動実行）。
