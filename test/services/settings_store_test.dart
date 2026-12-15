@@ -24,6 +24,7 @@ void main() {
     expect(settings.autoHideKinds, {
       CandidateKind.address,
       CandidateKind.phone,
+      CandidateKind.email,
       CandidateKind.face,
     });
     expect(settings.resolution, CameraResolution.fullHd);
@@ -42,6 +43,26 @@ void main() {
     }
   });
 
+  test('以前の設定を保ち、メールアドレスはオンで始まる', () async {
+    file().writeAsStringSync(
+      jsonEncode({
+        'version': 2,
+        'addressMode': 'addressOnly',
+        'autoHide': {'phone': false, 'face': false},
+        'grid': true,
+        'resolution': 'uhd',
+      }),
+    );
+    final settings = await store.load();
+    expect(settings.autoHideKinds, {
+      CandidateKind.address,
+      CandidateKind.email,
+    });
+    expect(settings.addressMode, AddressDetectionMode.addressOnly);
+    expect(settings.showGrid, isTrue);
+    expect(settings.resolution, CameraResolution.uhd);
+  });
+
   test('a missing file reads as the defaults', () async {
     expect(await store.load(), const AppSettings());
   });
@@ -49,6 +70,7 @@ void main() {
   test('saved settings read back the same', () async {
     final settings = const AppSettings()
         .withAutoHide(CandidateKind.face, false)
+        .withAutoHide(CandidateKind.email, false)
         .copyWith(
           addressMode: AddressDetectionMode.addressOnly,
           resolution: CameraResolution.uhd,
@@ -95,7 +117,10 @@ void main() {
       }),
     );
     final settings = await store.load();
-    expect(settings.autoHideKinds, {CandidateKind.address});
+    expect(settings.autoHideKinds, {
+      CandidateKind.address,
+      CandidateKind.email,
+    });
     expect(settings.resolution, CameraResolution.fullHd);
     expect(settings.showGrid, isTrue);
   });
@@ -132,6 +157,7 @@ void main() {
       expect(controller.value.showGrid, isTrue);
       expect(controller.value.autoHideKinds, {
         CandidateKind.phone,
+        CandidateKind.email,
         CandidateKind.face,
       });
       expect(notified, 2);

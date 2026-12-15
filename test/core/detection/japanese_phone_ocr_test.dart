@@ -3,6 +3,7 @@ import 'package:camereon/core/detection/japanese_address_detector.dart';
 import 'package:camereon/core/detection/japanese_phone_number_detector.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/photo_images.dart';
+import 'package:camereon/core/photo/analysis_pixels.dart';
 import 'package:camereon/services/text_recognizer.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,50 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  test('縮小画像のメールの文字枠を元写真に戻す', () async {
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls++;
+      return {
+        'lines': [
+          [
+            {
+              'text': '連絡：',
+              'box': [0, 8, 20, 20],
+            },
+            {
+              'text': 'user@',
+              'box': [20, 8, 45, 20],
+            },
+            {
+              'text': 'example.com',
+              'box': [46, 9, 100, 21],
+            },
+            {
+              'text': '。',
+              'box': [100, 15, 104, 21],
+            },
+          ],
+        ],
+      };
+    });
+    final photo = SourcePhoto(
+      bytes: img.encodePng(img.Image(width: 400, height: 100)),
+      width: 400,
+      height: 100,
+    );
+    final result = await JapaneseAddressDetector(
+      recognizer: PlatformTextRecognizer(channel: channel),
+      pixels: (photo) => rawThumbnail(photo, 200),
+      addressMode: AddressDetectionMode.off,
+    ).detect(photo);
+    expect(calls, 1);
+    expect(result.candidates.single.kind, CandidateKind.email);
+    expect(
+      result.candidates.single.region.toRect(),
+      const Rect.fromLTRB(40, 16, 200, 42),
+    );
+  });
   test(
     'one OCR response supplies address, phone and financial number candidates',
     () async {

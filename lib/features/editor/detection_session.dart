@@ -9,7 +9,11 @@ import '../../core/photo/hide_region.dart';
 import '../../core/photo/photo_images.dart';
 
 /// 文字の検出（OCR）が編集画面に出せる種類。
-const textKinds = {CandidateKind.address, CandidateKind.phone};
+const textKinds = {
+  CandidateKind.address,
+  CandidateKind.phone,
+  CandidateKind.email,
+};
 
 /// 顔の検出の状態。[interrupted]（裏に回った・編集画面を閉じた）と [failed] はやり直せる。
 enum _Faces { idle, detecting, done, failed, interrupted }
