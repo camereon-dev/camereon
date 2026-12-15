@@ -41,7 +41,6 @@ jobs:
           name="camereon-pr$PR_NUMBER-$GITHUB_RUN_NUMBER.apk"
           mkdir -p dist/pr
           mv dist/camereon-demo.apk "dist/pr/$name"
-          cp assets/sample/parcel_ja.png dist/pr/camera-sample.png
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: camereon-pr-apk
@@ -82,7 +81,9 @@ jobs:
           body="$marker
           ### 📱 Android 確認用 APK
           **[$name をダウンロード]($url)**
-          [Android Lab で開く](https://android.youkan.uk)（開発チーム向け。起動中のコミットは画面に表示されます）
+
+          **[Android Lab で PR #$PR_NUMBER を開く](https://android.youkan.uk/?pr=$PR_NUMBER&sha=$HEAD_SHA)**
+          実機がない場合は PR に \`android-lab\` ラベルを付け、リンクからチームの GitHub アカウントでログインしてください。準備ができたら「15分予約」を押します。
 
           コミット \`${HEAD_SHA::7}\` / ビルド #$GITHUB_RUN_NUMBER
 
