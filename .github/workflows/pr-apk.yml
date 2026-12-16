@@ -1,6 +1,6 @@
 name: PR APK
 
-# PR ごとに実機で試せる APK を配る。ベータ版とは別のアプリ ID
+# PR ごとに実機と Android Lab で試せる APK を配る。ベータ版とは別のアプリ ID
 # (dev.camereon.camereon.preview) で、公開用の固定鍵 (android/app/preview.p12) で署名するため、
 # ベータ版と共存し、同じ PR・別の PR のビルドで上書き更新できる。ベータ署名鍵は渡さない。
 on:
@@ -37,8 +37,8 @@ jobs:
           bash scripts/build-android-demo.sh \
             --build-name="$base-pr$PR_NUMBER.$GITHUB_RUN_NUMBER" \
             --build-number="$GITHUB_RUN_NUMBER" \
-            --target-platform android-arm64
-          name="camereon-pr$PR_NUMBER-$GITHUB_RUN_NUMBER-arm64.apk"
+            --target-platform android-arm64,android-x64
+          name="camereon-pr$PR_NUMBER-$GITHUB_RUN_NUMBER.apk"
           mkdir -p dist/pr
           mv dist/camereon-demo.apk "dist/pr/$name"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -81,6 +81,9 @@ jobs:
           body="$marker
           ### 📱 Android 確認用 APK
           **[$name をダウンロード]($url)**
+
+          **[Android Lab で PR #$PR_NUMBER を開く](https://android.youkan.uk/?pr=$PR_NUMBER&sha=$HEAD_SHA)**
+          実機がない場合は PR に \`android-lab\` ラベルを付け、リンクからチームの GitHub アカウントでログインしてください。準備ができたら「15分予約」を押します。
 
           コミット \`${HEAD_SHA::7}\` / ビルド #$GITHUB_RUN_NUMBER
 
