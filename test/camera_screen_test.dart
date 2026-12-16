@@ -30,6 +30,7 @@ Future<void> openSample(WidgetTester tester) async {
 void main() {
   late FakeCameraPlatform camera;
   const picker = MethodChannel('dev.camereon/photo_picker');
+  final ios = TargetPlatformVariant.only(TargetPlatform.iOS);
   tearDown(() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(picker, null);
@@ -469,6 +470,12 @@ void main() {
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     const ocr = MethodChannel('dev.camereon/japanese_ocr');
     const saver = MethodChannel('dev.camereon/photo_saver');
+    const library = MethodChannel('dev.camereon/photo_library');
+    var libraryCalls = 0;
+    messenger.setMockMethodCallHandler(library, (_) async {
+      libraryCalls++;
+      return {'access': 'granted'};
+    });
     messenger.setMockMethodCallHandler(
       ocr,
       (_) async => {'lines': <List<Map<String, Object?>>>[]},
@@ -486,6 +493,7 @@ void main() {
     addTearDown(() {
       messenger.setMockMethodCallHandler(ocr, null);
       messenger.setMockMethodCallHandler(saver, null);
+      messenger.setMockMethodCallHandler(library, null);
     });
     useCamera(FakeCameraPlatform(cameras: const []));
 
@@ -538,6 +546,7 @@ void main() {
     await tester.tap(find.byTooltip('写真を選んで編集'));
     await tester.pumpAndSettle();
     expect(picks, 1);
+    expect(libraryCalls, 0);
     expect(tester.takeException(), isNull);
   });
 
@@ -599,7 +608,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(requests, [true, false]);
     expect(tester.takeException(), isNull);
-  });
+  }, variant: ios);
 
   testWidgets('アプリ内の写真一覧から1タップで編集画面を開く', (tester) async {
     final messenger =
@@ -678,5 +687,5 @@ void main() {
     expect(images, ['3']);
     expect(camera.disposed, contains(0));
     expect(tester.takeException(), isNull);
-  });
+  }, variant: ios);
 }

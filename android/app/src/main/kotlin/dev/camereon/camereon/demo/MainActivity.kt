@@ -11,6 +11,8 @@ import android.os.Environment
 import android.net.Uri
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,7 +21,7 @@ class MainActivity : FlutterActivity() {
     private var japaneseOcr: JapaneseOcrChannel? = null
     private var faces: MlKitFaceDetectionHandler? = null
     private var deviceRotation: DeviceRotationChannel? = null
-    private var photoLibrary: PhotoLibraryChannel? = null
+    private val photoPicker = PickVisualMedia()
     private val photoPickerRequestCode = 732
     private var pendingPhotoPick: MethodChannel.Result? = null
     private var saveInProgress = false
@@ -31,7 +33,6 @@ class MainActivity : FlutterActivity() {
         japaneseOcr = JapaneseOcrChannel(flutterEngine.dartExecutor.binaryMessenger)
         faces = MlKitFaceDetectionHandler(flutterEngine.dartExecutor.binaryMessenger)
         deviceRotation = DeviceRotationChannel(this, flutterEngine).also { it.resume() }
-        photoLibrary = PhotoLibraryChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "dev.camereon/photo_picker")
             .setMethodCallHandler { call, result ->
                 if (call.method != "pick") result.notImplemented()
@@ -39,11 +40,16 @@ class MainActivity : FlutterActivity() {
                 else {
                     pendingPhotoPick = result
                     try {
-                        // 選んだ写真だけを読み取るため、システムの選択画面を使う。
-                        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                            addCategory(Intent.CATEGORY_OPENABLE)
-                            type = "image/*"
-                        }, photoPickerRequestCode)
+                        // 写真選択ツールがない端末でも、選んだ画像だけを読み取る。
+                        val intent = photoPicker.createIntent(
+                            this,
+                            PickVisualMediaRequest(PickVisualMedia.ImageOnly),
+                        )
+                        if (intent.action == Intent.ACTION_OPEN_DOCUMENT) {
+                            // バイト列として直接開けない仮想ファイルを除く。
+                            intent.addCategory(Intent.CATEGORY_OPENABLE)
+                        }
+                        startActivityForResult(intent, photoPickerRequestCode)
                     } catch (_: Exception) {
                         pendingPhotoPick = null
                         result.error("unavailable", "写真を開けませんでした", null)
@@ -124,21 +130,12 @@ class MainActivity : FlutterActivity() {
             }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        photoLibrary?.onPermissionResult(requestCode)
-    }
-
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != photoPickerRequestCode) return
         val result = pendingPhotoPick ?: return
-        val uri = data?.data
-        if (resultCode != RESULT_OK || uri == null) {
+        val uri = photoPicker.parseResult(resultCode, data)
+        if (uri == null) {
             pendingPhotoPick = null
             result.success(null)
             return
@@ -191,8 +188,6 @@ class MainActivity : FlutterActivity() {
         faces = null
         deviceRotation?.close()
         deviceRotation = null
-        photoLibrary?.close()
-        photoLibrary = null
         pendingPhotoPick?.success(null)
         pendingPhotoPick = null
         super.onDestroy()

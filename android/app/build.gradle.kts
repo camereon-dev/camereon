@@ -116,6 +116,7 @@ flutter {
 // Both on-device engines bundle their models for offline use.
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    implementation("androidx.activity:activity:1.8.1")
     implementation("com.google.mlkit:face-detection:16.1.7")
     implementation("com.google.mlkit:text-recognition-japanese:16.0.1")
 }
