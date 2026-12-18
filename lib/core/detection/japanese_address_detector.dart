@@ -5,12 +5,12 @@ import '../photo/hide_region.dart';
 import '../photo/photo_images.dart';
 import 'address_detection_mode.dart';
 import 'region_detector.dart';
+import 'email_detector.dart';
 import 'place_name_dictionary.dart';
 import 'japanese_phone_number_detector.dart';
 import 'text_recognizer.dart';
 
-/// Finds addresses and phone numbers in recognized text. The OCR itself is
-/// the injected [TextRecognizer]; this class only decides what to hide.
+/// 端末の OCR 結果から、住所・番号・メールアドレスの候補をまとめて返す。
 class JapaneseAddressDetector implements RegionDetector {
   JapaneseAddressDetector({
     required this._recognizer,
@@ -32,7 +32,7 @@ class JapaneseAddressDetector implements RegionDetector {
           : await PlaceNameDictionary.load();
       final pixels = await _pixels(photo);
       final text = await _recognizer.recognize(pixels);
-      // Back from the analysed pixels to the photo's own coordinates.
+      // マスクを元写真に焼き込めるよう、先にすべての文字枠の座標を戻す。
       final sx = photo.width / pixels.width;
       final sy = photo.height / pixels.height;
       final lines = [
@@ -50,11 +50,12 @@ class JapaneseAddressDetector implements RegionDetector {
               ),
           ],
       ];
+      final glyphs = [
+        for (final line in lines)
+          [for (final g in line) (text: g.text, bounds: g.bounds)],
+      ];
       final phones = japanesePhoneNumberCandidates(
-        [
-          for (final line in lines)
-            [for (final g in line) (text: g.text, bounds: g.bounds)],
-        ],
+        glyphs,
         photo.width,
         photo.height,
       );
@@ -82,6 +83,7 @@ class JapaneseAddressDetector implements RegionDetector {
             }),
           ),
           ...phones,
+          ...emailCandidates(glyphs, photo.width, photo.height),
         ],
         truncated: text.truncated || phones.length >= 100,
       );

@@ -220,7 +220,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('auto-hide-face')));
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('camera-grid-setting')),
+      find.byKey(const ValueKey('camera-grid-setting')).hitTestable(),
       100,
     );
     await tester.tap(find.byKey(const ValueKey('camera-grid-setting')));
@@ -241,7 +241,7 @@ void main() {
       tester
           .widget<PhotoEditorScreen>(find.byType(PhotoEditorScreen))
           .autoHideKinds,
-      {CandidateKind.address, CandidateKind.phone},
+      {CandidateKind.address, CandidateKind.phone, CandidateKind.email},
     );
   });
 
@@ -258,7 +258,9 @@ void main() {
 
     await tester.tap(find.byTooltip('設定'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('resolution-uhd')));
+    final uhd = find.byKey(const ValueKey('resolution-uhd'));
+    await tester.scrollUntilVisible(uhd.hitTestable(), 100);
+    await tester.tap(uhd);
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
