@@ -28,6 +28,8 @@ class SettingsViewModel extends ChangeNotifier {
   void setResolution(CameraResolution resolution) =>
       _update((s) => s.copyWith(resolution: resolution));
   void setShowGrid(bool show) => _update((s) => s.copyWith(showGrid: show));
+  void setCustomWords(List<String> words) =>
+      _update((s) => s.withCustomWords(words));
 
   /// 住所の辞書の出典と利用条件を、ライセンスのページに載せる。
   void prepareLicenses() => PlaceNameDictionary.registerLicense();

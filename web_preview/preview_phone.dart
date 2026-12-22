@@ -81,6 +81,7 @@ class _PreviewPhoneState extends State<PreviewPhone> {
                 mimeType: 'image/png',
               ),
               addressMode: settings.addressMode,
+              customWords: settings.customWords,
               autoHideKinds: settings.autoHideKinds,
             ),
           ),

@@ -89,6 +89,27 @@ void main() {
     expect((await store.load()).autoHideKinds, contains(CandidateKind.face));
   });
 
+  test('カスタムワードを保存し、空欄・重複・不正な値を除く', () async {
+    final settings = const AppSettings().withCustomWords([
+      '  社外秘  ',
+      '社外秘',
+      '',
+      '連絡先',
+    ]);
+    expect(settings.customWords, ['社外秘', '連絡先']);
+    await store.save(settings);
+    expect((await store.load()).customWords, ['社外秘', '連絡先']);
+
+    final decoded = AppSettings.fromJson({
+      'customWords': ['hello', null, 'HELLO', 42],
+    });
+    expect(decoded.customWords, ['hello']);
+    expect(
+      settings.withAutoHide(CandidateKind.face, false).customWords,
+      settings.customWords,
+    );
+  });
+
   test('saving creates a missing directory', () async {
     final nested = Directory('${dir.path}/not/yet');
     final store = FileSettingsStore(directory: () async => nested);

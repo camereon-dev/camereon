@@ -63,6 +63,7 @@ class _CameraScreenState extends State<CameraScreen>
           photo: photo,
           placeholder: placeholder,
           addressMode: settings.addressMode,
+          customWords: settings.customWords,
           autoHideKinds: settings.autoHideKinds,
           onSaved: _camera.showSaved,
         ),
