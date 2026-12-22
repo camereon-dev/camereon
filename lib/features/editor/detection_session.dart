@@ -27,13 +27,15 @@ class DetectionSession extends ChangeNotifier {
     required this._faceDetector,
     required this._textDetector,
     required this.onFound,
+    this.visibleCustomWords,
   });
 
   final PhotoFaceDetector _faceDetector;
   final RegionDetector _textDetector;
 
-  /// 新しい枠ごとに1回、リスナーへの通知より先に呼ぶ。
-  final ValueChanged<RegionCandidate> onFound;
+  /// 今回新しく見つけた枠を検出結果ごとにまとめて通知する。
+  final ValueChanged<List<RegionCandidate>> onFound;
+  final Iterable<HideRegion> Function()? visibleCustomWords;
 
   final Map<String, RegionCandidate> _faceFrames = {};
   final List<RegionCandidate> _textFrames = [];
@@ -153,16 +155,18 @@ class DetectionSession extends ChangeNotifier {
     try {
       final found = await _faceDetector.detect(photo);
       if (_disposed || epoch != _faceEpoch) return;
+      final added = <RegionCandidate>[];
       for (final face in found) {
         _faceFrames.putIfAbsent(face.id, () {
           final frame = RegionCandidate(
             kind: CandidateKind.face,
             region: face.region,
           );
-          onFound(frame);
+          added.add(frame);
           return frame;
         });
       }
+      if (added.isNotEmpty) onFound(added);
       _faces = _Faces.done;
     } catch (_) {
       if (_disposed || epoch != _faceEpoch) return;
@@ -195,14 +199,36 @@ class DetectionSession extends ChangeNotifier {
     try {
       final result = await _textDetector.detect(photo);
       if (_disposed || epoch != _epoch) return;
+      final added = <RegionCandidate>[];
+      final visible = visibleCustomWords?.call().toSet() ?? <HideRegion>{};
+      // 同じ位置で再検出できた枠を、別の近接した一致に割り当てない。
+      if (visible.isNotEmpty) {
+        visible.removeAll(
+          result.candidates
+              .where((c) => c.kind == CandidateKind.customWord)
+              .map((c) => c.region),
+        );
+      }
       for (final candidate in result.candidates) {
         if (!textKinds.contains(candidate.kind)) continue;
         final seen = _seenText.putIfAbsent(candidate.kind, () => {});
-        if (seen.any((old) => _sameRegion(old, candidate.region))) continue;
+        if (candidate.kind == CandidateKind.customWord) {
+          if (seen.contains(candidate.region)) continue;
+          final released = visible
+              .where((r) => _sameRegion(r, candidate.region))
+              .firstOrNull;
+          if (released != null) {
+            visible.remove(released);
+            continue;
+          }
+        } else if (seen.any((old) => _sameRegion(old, candidate.region))) {
+          continue;
+        }
         seen.add(candidate.region);
         _textFrames.add(candidate);
-        onFound(candidate);
+        added.add(candidate);
       }
+      if (added.isNotEmpty) onFound(added);
       _textFailed = result.partial;
       _truncated = _truncated || result.truncated;
     } catch (_) {

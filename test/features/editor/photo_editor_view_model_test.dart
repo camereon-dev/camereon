@@ -124,6 +124,36 @@ void main() {
       expect(viewModel.edited, isFalse, reason: 'automatic, not an edit');
     });
 
+    test('重なった登録語を個別に保持し、再検出後も解除・履歴・保存に反映する', () async {
+      final first = candidate(
+        CandidateKind.customWord,
+        const Rect.fromLTRB(0, 10, 60, 30),
+      );
+      final second = candidate(
+        CandidateKind.customWord,
+        const Rect.fromLTRB(10, 10, 70, 30),
+      );
+      text.candidates
+        ..clear()
+        ..addAll([first, second]);
+      text.partial = true;
+      final vm = await detected(autoHide: const {});
+      expect(vm.regions, [first.region, second.region]);
+      vm.toggle({first});
+      text.candidates[0] = candidate(
+        CandidateKind.customWord,
+        const Rect.fromLTRB(1, 10, 61, 30),
+      );
+      vm.retry();
+      await pumpEventQueue();
+      expect(vm.regions, [second.region]);
+      vm.undo();
+      expect(vm.regions, [first.region, second.region]);
+      vm.redo();
+      expect(await vm.save(), SaveOutcome.saved);
+      expect(processor.received, [second.region]);
+    });
+
     test('登録ワードは自動で隠し、設定の種類スイッチには依存しない', () async {
       final word = candidate(
         CandidateKind.customWord,

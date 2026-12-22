@@ -119,12 +119,12 @@ class MaskHistory {
   }
 
   /// 新しく見つけた枠を履歴のすべてで隠す。描くものが変わったかを返す。
-  bool hideAutomatically(RegionCandidate candidate) {
+  bool hideAutomatically(List<RegionCandidate> candidates) {
     final previous = regions;
-    _current = _current.hide([candidate]);
+    _current = _current.hide(candidates);
     for (final stack in [_undo, _redo]) {
       for (var i = 0; i < stack.length; i++) {
-        stack[i] = stack[i].hide([candidate]);
+        stack[i] = stack[i].hide(candidates);
       }
     }
     return !listEquals(previous, regions);

@@ -56,7 +56,7 @@ void main() {
     final session = DetectionSession(
       faceDetector: Faces(),
       textDetector: texts,
-      onFound: found.add,
+      onFound: found.addAll,
     );
     addTearDown(session.dispose);
     session.start(photo, active: true);
@@ -104,7 +104,7 @@ void main() {
       final session = DetectionSession(
         faceDetector: faces,
         textDetector: texts,
-        onFound: (c) => found.add(c.kind),
+        onFound: (batch) => found.addAll(batch.map((c) => c.kind)),
       );
       addTearDown(session.dispose);
       session.start(photo, active: true);
@@ -149,7 +149,7 @@ void main() {
     final session = DetectionSession(
       faceDetector: Faces(),
       textDetector: texts,
-      onFound: found.add,
+      onFound: found.addAll,
     )..seed([seeded]);
     addTearDown(session.dispose);
     session.start(photo, active: true);
@@ -191,7 +191,7 @@ void main() {
     final session = DetectionSession(
       faceDetector: faces,
       textDetector: Texts(),
-      onFound: found.add,
+      onFound: found.addAll,
     );
     addTearDown(session.dispose);
     session.start(photo, active: false);

@@ -56,8 +56,8 @@ void main() {
   test('a frame found later stays hidden through undo and redo', () {
     final history = MaskHistory()..reset([]);
     history.addStroke(stroke(const Offset(150, 80)));
-    expect(history.hideAutomatically(face), isTrue);
-    expect(history.hideAutomatically(face), isFalse);
+    expect(history.hideAutomatically([face]), isTrue);
+    expect(history.hideAutomatically([face]), isFalse);
     history.undo();
     expect(history.selected, {face});
     history.redo();
@@ -173,7 +173,7 @@ void main() {
       final history = MaskHistory()..reset([]);
       history.stamp({face}, cat);
       history.addStroke(stroke(const Offset(150, 80)));
-      history.hideAutomatically(address);
+      history.hideAutomatically([address]);
       expect(history.stamps, {face: cat});
       history.undo();
       expect(history.stamps, {face: cat});
