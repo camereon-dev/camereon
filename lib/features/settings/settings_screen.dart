@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/detection/address_detection_mode.dart';
@@ -272,27 +273,17 @@ class _CustomWordsSettingsScreenState
   }
 
   void _addWord() {
-    final value = _word.text.trim();
-    final words = widget.settings.current.customWords;
-    if (value.isEmpty) {
-      setState(() => _error = '隠したい言葉を入力してください');
-      return;
-    }
-    if (value.length > maxCustomWordLength) {
-      setState(() => _error = '$maxCustomWordLength文字以内で入力してください');
-      return;
-    }
-    if (words.any((word) => word.toLowerCase() == value.toLowerCase())) {
-      setState(() => _error = 'この言葉は登録済みです');
-      return;
-    }
-    if (words.length >= maxCustomWords) {
-      setState(() => _error = '登録できるのは最大$maxCustomWords件です');
-      return;
-    }
-    widget.settings.setCustomWords([...words, value]);
-    _word.clear();
-    setState(() => _error = null);
+    final result = widget.settings.addCustomWord(_word.text);
+    if (result == AddWordResult.added) _word.clear();
+    setState(
+      () => _error = switch (result) {
+        AddWordResult.added => null,
+        AddWordResult.empty => '隠したい言葉を入力してください',
+        AddWordResult.tooLong => '$maxCustomWordLength文字以内で入力してください',
+        AddWordResult.duplicate => 'この言葉は登録済みです',
+        AddWordResult.full => '登録できるのは最大$maxCustomWords件です',
+      },
+    );
   }
 
   @override
@@ -328,11 +319,13 @@ class _CustomWordsSettingsScreenState
                 key: const ValueKey('custom-word-input'),
                 controller: _word,
                 maxLength: maxCustomWordLength,
+                maxLengthEnforcement: MaxLengthEnforcement.none,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _addWord(),
                 decoration: InputDecoration(
                   labelText: '隠したい言葉',
                   errorText: _error,
+                  errorMaxLines: 4,
                   suffixIcon: IconButton(
                     key: const ValueKey('add-custom-word'),
                     tooltip: '追加',
@@ -355,11 +348,7 @@ class _CustomWordsSettingsScreenState
                   trailing: IconButton(
                     tooltip: '削除',
                     icon: const Icon(Icons.close),
-                    onPressed: () => widget.settings.setCustomWords(
-                      widget.settings.current.customWords
-                          .where((current) => current != word)
-                          .toList(),
-                    ),
+                    onPressed: () => widget.settings.removeCustomWord(word),
                   ),
                 ),
           ],

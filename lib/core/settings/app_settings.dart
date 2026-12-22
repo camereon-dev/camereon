@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'custom_word.dart';
 import '../detection/address_detection_mode.dart';
 import '../detection/region_detector.dart';
 
@@ -10,6 +11,8 @@ const autoHideChoices = [
   CandidateKind.email,
   CandidateKind.face,
 ];
+
+enum AddWordResult { added, empty, duplicate, tooLong, full }
 
 const maxCustomWords = 100;
 const maxCustomWordLength = 100;
@@ -97,6 +100,17 @@ class AppSettings {
     );
   }
 
+  AddWordResult validateCustomWord(String input) {
+    final key = normalizeCustomWord(input);
+    if (key.isEmpty) return AddWordResult.empty;
+    if (input.trim().runes.length > maxCustomWordLength)
+      return AddWordResult.tooLong;
+    if (customWords.any((word) => normalizeCustomWord(word) == key))
+      return AddWordResult.duplicate;
+    if (customWords.length >= maxCustomWords) return AddWordResult.full;
+    return AddWordResult.added;
+  }
+
   AppSettings withCustomWords(List<String> words) =>
       copyWith(customWords: words);
 
@@ -153,8 +167,9 @@ List<String> _normalizeCustomWords(Iterable<Object?> words) {
   for (final word in words) {
     if (word is! String) continue;
     final trimmed = word.trim();
-    if (trimmed.isEmpty || trimmed.length > maxCustomWordLength) continue;
-    if (!seen.add(trimmed.toLowerCase())) continue;
+    if (trimmed.isEmpty || trimmed.runes.length > maxCustomWordLength)
+      continue;
+    if (!seen.add(normalizeCustomWord(trimmed))) continue;
     result.add(trimmed);
     if (result.length == maxCustomWords) break;
   }

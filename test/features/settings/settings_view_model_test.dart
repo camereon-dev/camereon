@@ -21,6 +21,22 @@ class _FailingStore implements SettingsStore {
 }
 
 void main() {
+  test('空欄・正規化後の重複・文字数・件数の境界を判定する', () {
+    final vm = SettingsViewModel(SettingsRepository(MemorySettingsStore()));
+    addTearDown(vm.dispose);
+    expect(vm.addCustomWord('　 '), AddWordResult.empty);
+    expect(vm.addCustomWord(' Ａ ＢＣ '), AddWordResult.added);
+    expect(vm.addCustomWord('abc'), AddWordResult.duplicate);
+    vm.removeCustomWord('Ａ ＢＣ');
+    expect(vm.current.customWords, isEmpty);
+    expect(vm.addCustomWord('語' * 101), AddWordResult.tooLong);
+    expect(vm.addCustomWord('語' * 100), AddWordResult.added);
+    for (var i = 1; i < 100; i++) {
+      expect(vm.addCustomWord('語$i'), AddWordResult.added);
+    }
+    expect(vm.addCustomWord('追加'), AddWordResult.full);
+  });
+
   test('each change applies at once and is saved', () async {
     final store = MemorySettingsStore();
     final viewModel = SettingsViewModel(SettingsRepository(store));

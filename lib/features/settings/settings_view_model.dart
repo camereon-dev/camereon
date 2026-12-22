@@ -28,6 +28,17 @@ class SettingsViewModel extends ChangeNotifier {
   void setResolution(CameraResolution resolution) =>
       _update((s) => s.copyWith(resolution: resolution));
   void setShowGrid(bool show) => _update((s) => s.copyWith(showGrid: show));
+  AddWordResult addCustomWord(String word) {
+    final result = current.validateCustomWord(word);
+    if (result == AddWordResult.added)
+      setCustomWords([...current.customWords, word]);
+    return result;
+  }
+
+  void removeCustomWord(String word) => setCustomWords(
+    current.customWords.where((item) => item != word).toList(),
+  );
+
   void setCustomWords(List<String> words) =>
       _update((s) => s.withCustomWords(words));
 

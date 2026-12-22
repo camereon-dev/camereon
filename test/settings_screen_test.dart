@@ -161,6 +161,25 @@ void main() {
     expect(switchOn(tester, 'camera-grid-setting'), isTrue);
   });
 
+  testWidgets('小さい画面で文字を拡大しても登録エラーを読める', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 568);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await open(tester, const AppSettings(customWords: ['ABC']));
+    final setting = find.byKey(const ValueKey('custom-words-setting'));
+    await tester.scrollUntilVisible(setting, 120);
+    await tester.tap(setting);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'ａｂｃ');
+    await tester.tap(find.byKey(const ValueKey('add-custom-word')));
+    await tester.pump();
+    expect(find.text('この言葉は登録済みです'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('adds and removes a custom word', (tester) async {
     await open(tester);
     await tester.tap(find.byKey(const ValueKey('custom-words-setting')));
