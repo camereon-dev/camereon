@@ -49,6 +49,7 @@ late final _camera = CameraViewModel.of(
 - 編集画面が使う設定（自動で隠す種類・住所モード）は、カメラ画面が開くときの値を引数で渡す。編集画面は設定に依存しない。
 - 段取りの途中で画面遷移が要るとき（撮影 → 編集画面 → カメラを開き直す）は、View が遷移の関数を ViewModel に渡す（`CameraViewModel.takePicture(EditPhoto edit)`）。
 - テストは `AppServices(...)` に偽物を入れて ViewModel を作る。Widget テストは `test/support/app_scope.dart` の `withServices` で画面を包む。
+- PR の Web プレビュー（`web_preview/`、[説明](web-preview.md)）も同じ仕組みで、端末の機能だけを代わりのものにした `AppServices` で本物の画面を動かす。`lib/` の外に置き、アプリからは使わない。重い画素の処理は `core/photo/src/background.dart` の `runInBackground` を通し、端末では isolate、Web では同じスレッドで動かす。
 
 まだ `AppServices` を通っていないもの（既知の改善点、下記）:
 

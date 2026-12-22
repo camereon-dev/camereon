@@ -1,0 +1,89 @@
+name: PR web preview
+
+# PR ごとに、撮影・編集・設定・写真一覧を並べた Web プレビューをビルドする。
+# 公開は main の Deploy website が行う（Pages は main からしか公開できないため）。
+# このワークフローが終わると Deploy website が動き、開いている PR のプレビューを並べ直す。
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-web-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build web preview
+    # フォークの PR は公開しない。Dependabot の PR はコメントを書けないため対象外にする
+    if: github.event.action != 'closed' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: ./.github/actions/setup-flutter
+      - run: flutter pub get --enforce-lockfile
+      - name: Build web preview
+        run: |
+          flutter build web --release --no-pub --no-wasm-dry-run \
+            -t web_preview/main.dart \
+            --dart-define=PREVIEW_PR="$PR_NUMBER" \
+            --dart-define=PREVIEW_COMMIT="$HEAD_SHA"
+          # CanvasKit は Google の CDN から読むので、同梱の分は配らず Pages の容量を抑える
+          rm -rf build/web/canvaskit
+          printf '{"pr": %s, "sha": "%s"}\n' "$PR_NUMBER" "$HEAD_SHA" > build/web/preview.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: camereon-web-preview
+          path: build/web/
+          if-no-files-found: error
+          retention-days: 30
+
+  comment:
+    name: Link web preview
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Update the PR comment
+        run: |
+          url="https://${GH_REPO%%/*}.github.io/${GH_REPO#*/}/pr/$PR_NUMBER/"
+          marker='<!-- camereon-web-preview -->'
+          body="$marker
+          ### 🖥️ 画面プレビュー（Web）
+          **[撮影・編集・設定・写真一覧を並べて開く]($url)**
+
+          コミット \`${HEAD_SHA::7}\` をビルドしました。サイトへの反映（Deploy website）まで数分かかります。ページ上部のコミットで確かめてください。スマホで開くとアプリ1台を全画面で操作できます。
+
+          カメラはサンプル写真、文字の読み取りはサンプルの正解データで代わりにしています。端末での動きは Android 確認用 APK で確かめてください。"
+          id="$(gh api "repos/$GH_REPO/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -n1)"
+          if [ -n "$id" ]; then
+            gh api "repos/$GH_REPO/issues/comments/$id" -X PATCH -f body="$body" >/dev/null
+          else
+            gh pr comment "$PR_NUMBER" --body "$body"
+          fi
+
+  closed:
+    name: Remove web preview
+    # 閉じた PR のプレビューは、このあと動く Deploy website が並べ直すときに消える
+    if: github.event.action == 'closed' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - run: |
+          echo "PR #$PR_NUMBER のプレビューを次の公開で外す"

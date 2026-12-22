@@ -39,9 +39,11 @@ skill を足す・直すときは skill-creator を使う（`AGENTS.md` の「sk
 ## PR 前の確認
 
 ```sh
-dart format lib test integration_test
+dart format lib test integration_test web_preview
 mise run check
 ```
+
+画面の見た目と操作の流れは、PR に自動で付く「🖥️ 画面プレビュー（Web）」のリンクからブラウザで確かめられる。撮影・編集・設定・写真一覧が並び、スマホでも開ける。カメラと文字の読み取りはサンプルで代わりにしているので、端末での動きは確認用 APK で確かめる（[Web プレビュー](docs/web-preview.md)）。
 
 Android・iOS のビルドは PR ごとに CI が行うので、ローカルでビルドしなくてよい。OS 固有の設定や依存を変更したら、CI のビルドが通ることと確認用 APK での動作を確かめる。
 実機での確認は、PR に自動で付く「Android 確認用 APK」のリンクから入れて行う（[ベータ版の運用](docs/beta-releases.md)）。エミュレーターでの確認は必須にしない。
