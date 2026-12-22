@@ -65,6 +65,24 @@ void main() {
     });
   });
 
+  test('斜めの文字に重ねる画像は行の幅に収まる', () {
+    final region = HideRegion.polygon(
+      const [
+        ui.Offset(20, 10),
+        ui.Offset(140, 58),
+        ui.Offset(134, 73),
+        ui.Offset(14, 25),
+      ],
+      imageWidth: 200,
+      imageHeight: 100,
+    )!;
+    final stamp = testStamp();
+    addTearDown(stamp.dispose);
+    final rect = PlacedStamp(stamp, region, text: true).rect;
+    expect(rect.center, region.toRect().center);
+    expect(rect.width, closeTo(16.16, .01));
+  });
+
   group('paintStamps', () {
     test('不透明な画像は正方形の内側だけを塗り替える', () {
       final pixels = gray(20, 20);

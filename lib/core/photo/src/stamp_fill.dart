@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// 顔に重ねる画像を isolate へ送れる形にしたもの。座標は処理する画像の画素。
+/// 枠に重ねる画像を isolate へ送れる形にしたもの。座標は処理する画像の画素。
 /// [rgba] は [side]×[side] のアルファを掛けていない RGBA で、
 /// 左上 ([left], [top])・一辺 [size] の正方形に引き伸ばして描く。
 typedef PixelStamp = ({

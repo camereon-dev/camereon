@@ -11,7 +11,7 @@ const _kindIcons = <CandidateKind, IconData>{
   CandidateKind.face: Icons.face_rounded,
 };
 
-/// 写真の下の操作。枠の種類ごとのチップ（まとめて隠す・表示する）と顔の置き換え、ペンと消しゴム、
+/// 写真の下の操作。枠の種類ごとのチップ（まとめて隠す・表示する）と画像の置き換え、ペンと消しゴム、
 /// 取り消しとやり直し、保存か共有。[stampTray] があればチップの代わりに出す。
 /// コールバックが null の操作は押せない。
 class EditorDock extends StatelessWidget {
@@ -46,10 +46,10 @@ class EditorDock extends StatelessWidget {
   final VoidCallback? onSave;
   final VoidCallback? onShare;
 
-  /// 顔の置き換えを開く。顔が見つかったときだけチップを出す。
+  /// 画像の置き換えを開く。候補が見つかったときだけチップを出す。
   final VoidCallback? onOpenStamps;
 
-  /// 開いている顔の置き換え。
+  /// 開いている画像の置き換え。
   final Widget? stampTray;
 
   @override
@@ -218,8 +218,11 @@ class _KindChips extends StatelessWidget {
             ),
           ),
         ),
-        if (counts.containsKey(CandidateKind.face))
-          _StampChip(onOpen: onOpenStamps),
+        _StampChip(
+          onOpen: onOpenStamps,
+          facesOnly:
+              counts.length == 1 && counts.containsKey(CandidateKind.face),
+        ),
       ],
     );
   }
@@ -300,9 +303,10 @@ class _KindChip extends StatelessWidget {
   }
 }
 
-/// 顔を絵文字や写真に置き換える操作を開く。
+/// 枠を絵文字や写真に置き換える操作を開く。
 class _StampChip extends StatelessWidget {
-  const _StampChip({required this.onOpen});
+  const _StampChip({required this.onOpen, required this.facesOnly});
+  final bool facesOnly;
 
   final VoidCallback? onOpen;
 
@@ -312,7 +316,7 @@ class _StampChip extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 2),
     child: Semantics(
       button: true,
-      label: '顔を置き換える',
+      label: facesOnly ? '顔を置き換える' : '隠し方を選ぶ',
       excludeSemantics: true,
       child: InkWell(
         onTap: onOpen,

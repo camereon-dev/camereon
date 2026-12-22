@@ -25,7 +25,7 @@ ProcessedPixels normalizePixels(Uint8List bytes, int maxPixels) {
   return _encode(clean, jpeg: false);
 }
 
-/// 隠す範囲を塗ってから、顔に重ねる画像 [stamps] をその上に描く。
+/// 隠す範囲を塗ってから、枠に重ねる画像 [stamps] をその上に描く。
 /// 重ねる画像の透明な部分から見えるのは、隠した後の画素だけになる。
 ProcessedPixels redactPixels(
   Uint8List bytes,

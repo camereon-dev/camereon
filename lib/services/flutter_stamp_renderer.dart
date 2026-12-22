@@ -6,7 +6,7 @@ import 'package:flutter/painting.dart';
 
 import '../core/photo/stamp_image.dart';
 
-/// 端末の絵文字フォントと画像デコーダーで、顔に重ねる画像を作る。
+/// 端末の絵文字フォントと画像デコーダーで、枠に重ねる画像を作る。
 final class FlutterStampRenderer implements StampRenderer {
   const FlutterStampRenderer({
     this.emojiSide = 512,
@@ -17,7 +17,7 @@ final class FlutterStampRenderer implements StampRenderer {
   /// 絵文字の画像の一辺。絵文字フォントの元の大きさより十分大きい。
   final int emojiSide;
 
-  /// 写真の画像の一辺。大きく写った顔に重ねても粗く見えない大きさ。
+  /// 写真の画像の一辺。大きく写った枠に重ねても粗く見えない大きさ。
   final int photoSide;
   final int maxInputBytes;
 

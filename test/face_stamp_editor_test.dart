@@ -51,13 +51,42 @@ void main() {
     expect(editor.overlay(tester).focused, isEmpty);
   });
 
-  testWidgets('顔がなければ置き換えのボタンは出さない', (tester) async {
+  testWidgets('文字だけの写真で、置き換え中のタップはマスクを外さず対象を選ぶ', (tester) async {
+    final first = editor.candidate(
+      CandidateKind.address,
+      const Rect.fromLTRB(20, 20, 165, 40),
+    );
+    final second = editor.candidate(
+      CandidateKind.address,
+      const Rect.fromLTRB(20, 60, 165, 80),
+    );
+    await editor.open(
+      tester,
+      editor.FakeProcessor(200, 100),
+      editor.FakeSaver(),
+      addresses: editor.FakeDetector()..candidates.addAll([first, second]),
+    );
+    await tester.tap(find.bySemanticsLabel('隠し方を選ぶ'));
+    await tester.pumpAndSettle();
+    await editor.tapPixel(tester, const Offset(80, 30));
+    expect(editor.overlay(tester).focused, {first});
+    expect(editor.overlay(tester).selectedCandidates, {first, second});
+    await tester.tap(find.bySemanticsLabel('😀にする'));
+    await tester.pumpAndSettle();
+    expect(editor.painter(tester).stamps.single.region, first.region);
+    await tester.tap(find.bySemanticsLabel('すりガラスで隠す'));
+    await tester.pumpAndSettle();
+    expect(editor.painter(tester).stamps, isEmpty);
+    expect(editor.overlay(tester).selectedCandidates, {first, second});
+  });
+
+  testWidgets('候補がなければ置き換えのボタンは出さない', (tester) async {
     await editor.open(
       tester,
       editor.FakeProcessor(200, 100),
       editor.FakeSaver(),
     );
-    expect(find.bySemanticsLabel('顔を置き換える'), findsNothing);
+    expect(find.byKey(const ValueKey('stamp-chip')), findsNothing);
   });
 
   testWidgets('置き換えの一覧は小さな画面と大きな文字でも崩れない', (tester) async {

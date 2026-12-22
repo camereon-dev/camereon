@@ -6,7 +6,7 @@ import '../../services/photo_picker_service.dart';
 /// 写真を選んだ結果。[stamp] は選んだ写真を読めたときだけある。
 typedef PickedStamp = ({bool cancelled, StampImage? stamp});
 
-/// 編集画面で顔に重ねる画像を作って持つ。絵文字は1回だけ作り、選んだ写真は残す。
+/// 編集画面で枠に重ねる画像を作って持つ。絵文字は1回だけ作り、選んだ写真は残す。
 /// 取り消しの履歴からも描くので、画面を閉じる（[dispose]）まで手放さない。
 class StampCache {
   StampCache(this._renderer, this._picker);

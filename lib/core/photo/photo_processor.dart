@@ -18,7 +18,7 @@ abstract interface class PhotoProcessor {
   /// 不正な寸法・領域は失敗とし、黙って領域を省かない。
   /// JPEG 再読込後の色には非可逆圧縮による誤差がある。
   ///
-  /// [stamps]（顔に重ねる画像）は、すべての範囲を塗った後にその上へ描く。
+  /// [stamps]（枠に重ねる画像）は、すべての範囲を塗った後にその上へ描く。
   /// 透明な部分から元の写真が見えないよう、置き換える範囲は消しゴムの後でも隠す。
   Future<RedactedJpeg> redact(
     SourcePhoto photo,

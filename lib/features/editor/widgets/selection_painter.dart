@@ -22,7 +22,7 @@ class SelectionPainter extends CustomPainter {
   final List<HideRegion> regions;
   final Map<HideRegion, FrostedPatch> patches;
 
-  /// 隠した顔の上に重ねる画像。消しゴムの影響を受けず、保存と同じくいちばん上に描く。
+  /// 隠した枠の上に重ねる画像。消しゴムの影響を受けず、保存と同じくいちばん上に描く。
   final List<PlacedStamp> stamps;
   final int imageWidth;
   final int imageHeight;

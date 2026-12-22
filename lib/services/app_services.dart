@@ -91,7 +91,7 @@ class AppServices {
   /// 写真ごとに新しいすりガラスのプレビューを作る。それぞれがその写真の画素を持つ。
   final FrostedPreviewer Function() previewer;
 
-  /// 顔に重ねる絵文字や写真を画像にする。
+  /// 枠に重ねる絵文字や写真を画像にする。
   final StampRenderer stamps;
   final SystemSettingsService systemSettings;
   final AppInfoService appInfo;

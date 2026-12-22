@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import 'hide_region.dart';
 
-/// 隠した顔の上に重ねる正方形の画像（絵文字や選んだ写真）。
+/// 隠した枠の上に重ねる正方形の画像（絵文字や選んだ写真）。
 ///
 /// [rgba] は保存用の画素（アルファを掛けていない RGBA、[side]×[side]）、
 /// [image] は同じ画素の表示用。透明な部分には下に塗ったすりガラスが見える。
@@ -30,7 +30,8 @@ class StampImage {
 /// 写真の上の [rect]（[SourcePhoto] の画素座標）に [stamp] を描く。
 @immutable
 class PlacedStamp {
-  PlacedStamp(this.stamp, this.region) : rect = stampRect(region);
+  PlacedStamp(this.stamp, this.region, {bool text = false})
+    : rect = text ? _textStampRect(region) : stampRect(region);
   final StampImage stamp;
   final HideRegion region;
   final ui.Rect rect;
@@ -57,7 +58,22 @@ ui.Rect stampRect(HideRegion face, {double scale = 1.1}) {
   return ui.Rect.fromCenter(center: bounds.center, width: side, height: side);
 }
 
-/// 顔に重ねる画像を作る。画面の描画と同じ仕組みで画素にする。
+/// 長い文字列でも隣の行にかからないよう、帯の短辺に収める。
+ui.Rect _textStampRect(HideRegion region) {
+  final bounds = region.toRect();
+  var side = math.min(bounds.width, bounds.height);
+  final points = region.points;
+  for (var i = 0; i < points.length; i++) {
+    final edge = points[(i + 1) % points.length] - points[i];
+    if (edge.distance == 0) continue;
+    final normal = ui.Offset(-edge.dy, edge.dx) / edge.distance;
+    final offsets = points.map((p) => p.dx * normal.dx + p.dy * normal.dy);
+    side = math.min(side, offsets.reduce(math.max) - offsets.reduce(math.min));
+  }
+  return ui.Rect.fromCenter(center: bounds.center, width: side, height: side);
+}
+
+/// 枠に重ねる画像を作る。画面の描画と同じ仕組みで画素にする。
 abstract interface class StampRenderer {
   /// 絵文字を、正方形の真ん中に収めた画像にする。
   Future<StampImage> emoji(String emoji);

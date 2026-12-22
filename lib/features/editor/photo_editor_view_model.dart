@@ -27,10 +27,10 @@ import 'stamp_selection.dart';
 export '../../usecases/load_photo.dart' show LoadFailure;
 export '../../usecases/save_redacted_photo.dart' show SaveOutcome;
 
-/// 写真を選んで顔に重ねた結果。
+/// 写真を選んで枠に重ねた結果。
 enum StampPhotoOutcome { applied, cancelled, unreadable }
 
-/// 編集画面で1枚の写真を扱う。読み込み・検出した枠・隠す範囲と元に戻す・顔の置き換え・保存と共有。
+/// 編集画面で1枚の写真を扱う。読み込み・検出した枠・隠す範囲と元に戻す・隠し方の切り替え・保存と共有。
 /// 手順は [LoadPhoto] と [SaveRedactedPhoto] に任せ、画面は状態を描いて結果を伝えるだけ。
 class PhotoEditorViewModel extends ChangeNotifier {
   PhotoEditorViewModel({
@@ -118,7 +118,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
   /// 描いて保存する隠す範囲。この順に重ねる。
   List<HideRegion> get regions => _history.regions;
 
-  /// 隠す範囲を塗った後に、顔の上へ重ねる画像。
+  /// 隠す範囲を塗った後に、枠の上へ重ねる画像。
   List<PlacedStamp> get stamps => _history.placedStamps;
   Map<HideRegion, FrostedPatch> get patches => _patches.patches;
 
@@ -232,44 +232,40 @@ class PhotoEditorViewModel extends ChangeNotifier {
     return true;
   }
 
-  // --- 顔の置き換え ---
+  // --- 隠し方の切り替え ---
 
-  List<RegionCandidate> get faces => [
-    for (final c in candidates)
-      if (c.kind == CandidateKind.face) c,
-  ];
+  List<RegionCandidate> get stampGroup => _selection.group(candidates);
+  bool get canStamp => canEdit && candidates.isNotEmpty;
 
-  bool get canStamp => canEdit && candidates.any(_isFace);
-
-  Set<RegionCandidate> get stampTargets => _selection.targets(faces);
-  bool get stampsAllFaces => _selection.all;
+  Set<RegionCandidate> get stampTargets => _selection.targets(stampGroup);
+  bool get stampsWholeGroup => _selection.all;
   StampImage? get targetStamp => _selection.current(stampTargets);
   bool get targetsFrosted => _selection.frosted(stampTargets);
 
-  /// 画像を重ねている顔。
-  Set<RegionCandidate> get stampedFaces => _history.stamps.keys.toSet();
+  /// 画像を重ねている枠。
+  Set<RegionCandidate> get stampedFrames => _history.stamps.keys.toSet();
 
   /// この画面で選んだ写真。新しいものが先。
   List<StampImage> get photoStamps => _stamps.photos;
 
-  /// 置き換える顔を [face] だけにする。もう [face] だけなら、すべての顔に戻す。
-  bool targetFace(RegionCandidate face) {
-    if (!canStamp || !faces.contains(face)) return false;
-    _selection.select(face);
+  /// 同じ枠をもう一度選ぶと、同じ種類の枠すべてに戻る。
+  bool targetFrame(RegionCandidate frame) {
+    if (!canStamp || !candidates.contains(frame)) return false;
+    _selection.select(frame);
     notifyListeners();
     return true;
   }
 
   /// すべての顔を置き換えの対象に戻す。
-  bool targetAllFaces() {
-    if (stampsAllFaces) return false;
+  bool targetGroup() {
+    if (stampsWholeGroup) return false;
     _selection.select(null);
     notifyListeners();
     return true;
   }
 
-  /// 置き換える顔を隠して [stamp] を重ねる。null ならすりガラスだけに戻す。
-  bool stampFaces(StampImage? stamp) {
+  /// 置き換える枠を隠して [stamp] を重ねる。null ならすりガラスだけに戻す。
+  bool applyStamp(StampImage? stamp) {
     if (!canStamp) return false;
     final pending = _selection.pending;
     _selection.cancel();
@@ -280,7 +276,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
     return _changed();
   }
 
-  /// 置き換える顔を [emoji] にする。
+  /// 置き換える枠を [emoji] にする。
   Future<bool> stampEmoji(String emoji) async {
     if (!canStamp) return false;
     final request = _selection.begin();
@@ -289,10 +285,10 @@ class PhotoEditorViewModel extends ChangeNotifier {
     if (_disposed || !_selection.finish(request)) return false;
     notifyListeners();
     if (stamp == null) return false;
-    return stampFaces(stamp);
+    return applyStamp(stamp);
   }
 
-  /// 端末の写真選択画面で選んだ写真を、置き換える顔に重ねる。
+  /// 端末の写真選択画面で選んだ写真を、置き換える枠に重ねる。
   /// 選んでいる間に置き換えられなくなったら（保存中など）null。
   Future<StampPhotoOutcome?> stampPhoto() async {
     if (!canStamp || _stamps.picking) return null;
@@ -308,11 +304,9 @@ class PhotoEditorViewModel extends ChangeNotifier {
           ? StampPhotoOutcome.cancelled
           : StampPhotoOutcome.unreadable;
     }
-    if (stampFaces(stamp)) return StampPhotoOutcome.applied;
+    if (applyStamp(stamp)) return StampPhotoOutcome.applied;
     return null;
   }
-
-  static bool _isFace(RegionCandidate c) => c.kind == CandidateKind.face;
 
   bool undo() => !_busy && _history.undo() && _changed();
   bool redo() => !_busy && _history.redo() && _changed();

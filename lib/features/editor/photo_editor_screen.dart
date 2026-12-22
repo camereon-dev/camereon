@@ -77,7 +77,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   bool _peeking = false;
   bool _allowPop = false;
 
-  /// 顔の置き換えを開いている。この間、顔をタップすると置き換える顔を選ぶ。
+  /// 置き換え一覧の表示中は、枠をタップしても隠した内容を表示しない。
   bool _stamping = false;
 
   @override
@@ -145,11 +145,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   void _tapFrames(List<RegionCandidate> hits) {
     if (_stamping) {
-      final face = hits.where((c) => c.kind == CandidateKind.face).firstOrNull;
-      if (face != null) {
-        _feedback(_editor.targetFace(face));
-        return;
-      }
+      _feedback(_editor.targetFrame(hits.first));
+      return;
     }
     final coincident = hits
         .where((c) => c.region == hits.first.region)
@@ -223,7 +220,6 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   }
 
   void _openStamps() {
-    _editor.targetAllFaces();
     setState(() => _stamping = true);
   }
 
@@ -386,7 +382,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
       regions: context.editorValue((e) => e.regions),
       patches: context.editorValue((e) => e.patches),
       stamps: context.editorValue((e) => e.stamps),
-      stamped: context.editorValue((e) => e.stampedFaces),
+      stamped: context.editorValue((e) => e.stampedFrames),
       focused: _stamping
           ? context.editorValue((e) => e.stampTargets)
           : const {},
@@ -493,25 +489,29 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
         photos: e.photoStamps,
         current: e.targetStamp,
         frosted: e.targetsFrosted,
-        allFaces: e.stampsAllFaces,
-        faceCount: e.faces.length,
+        wholeGroup: e.stampsWholeGroup,
+        count: e.stampGroup.length,
+        kind: e.stampGroup.firstOrNull?.kind,
       ),
     );
+    final kind = state.kind;
+    if (kind == null) return const SizedBox.shrink();
     return StampTray(
       photos: state.photos,
       current: state.current,
       frosted: state.frosted,
-      allFaces: state.allFaces,
-      faceCount: state.faceCount,
+      wholeGroup: state.wholeGroup,
+      count: state.count,
+      kind: kind,
       onClose: () {
         _editor.cancelStamp();
         setState(() => _stamping = false);
       },
-      onTargetAll: canStamp ? () => _feedback(_editor.targetAllFaces()) : null,
-      onFrost: canStamp ? () => _feedback(_editor.stampFaces(null)) : null,
+      onTargetAll: canStamp ? () => _feedback(_editor.targetGroup()) : null,
+      onFrost: canStamp ? () => _feedback(_editor.applyStamp(null)) : null,
       onPickPhoto: canStamp ? _stampPhoto : null,
       onStamp: canStamp
-          ? (stamp) => _feedback(_editor.stampFaces(stamp))
+          ? (stamp) => _feedback(_editor.applyStamp(stamp))
           : null,
       onEmoji: canStamp ? _stampEmoji : null,
     );

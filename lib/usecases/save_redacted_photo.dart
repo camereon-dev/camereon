@@ -7,7 +7,7 @@ import '../core/photo/photo_saver.dart';
 /// 保存の結果。画面が利用者に伝えるのに使う。
 enum SaveOutcome { saved, processingFailed, permissionDenied, failed }
 
-/// 写真に [HideRegion] と顔に重ねる画像を焼き込み、新しい写真として保存する。
+/// 写真に [HideRegion] と枠に重ねる画像を焼き込み、新しい写真として保存する。
 /// 写真ライブラリに届くのは隠した JPEG だけ。例外は投げない。
 class SaveRedactedPhoto {
   const SaveRedactedPhoto(this._processor, this._saver);

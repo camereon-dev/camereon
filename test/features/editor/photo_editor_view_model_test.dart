@@ -347,9 +347,9 @@ void main() {
 
     test('前の絵文字の準備中に対象を変えても、別の顔に重ねない', () async {
       final viewModel = await withTwoFaces();
-      viewModel.targetFace(viewModel.faces.first);
+      viewModel.targetFrame(viewModel.stampGroup.first);
       final pending = viewModel.stampEmoji('🐱');
-      viewModel.targetFace(viewModel.faces.last);
+      viewModel.targetFrame(viewModel.stampGroup.last);
       expect(await pending, isFalse);
       expect(viewModel.stamps, isEmpty);
     });
@@ -358,7 +358,7 @@ void main() {
       final viewModel = await withTwoFaces();
       final pending = viewModel.stampEmoji('🐱');
       expect(viewModel.canSave, isFalse);
-      viewModel.stampFaces(null);
+      viewModel.applyStamp(null);
       expect(await pending, isFalse);
       expect(viewModel.stamps, isEmpty);
       expect(viewModel.canSave, isTrue);
@@ -376,13 +376,59 @@ void main() {
       expect(viewModel.stamps, isEmpty);
     });
 
+    test('顔と番号を別々に置き換え、住所と番号の隠す範囲も保存する', () async {
+      final vm = await detected();
+      await vm.stampEmoji('😎');
+      final faceFrame = vm.stampGroup.single;
+      vm.targetFrame(optionalNumber);
+      expect(vm.stampTargets, {optionalNumber});
+      picker.result = Uint8List.fromList([1, 2, 3]);
+      expect(await vm.stampPhoto(), StampPhotoOutcome.applied);
+      expect(vm.stampedFrames, {faceFrame, optionalNumber});
+      expect(vm.selected, containsAll([faceFrame, address, optionalNumber]));
+      expect(await vm.save(), SaveOutcome.saved);
+      expect(
+        processor.received,
+        containsAll([address.region, optionalNumber.region, faceFrame.region]),
+      );
+      expect(processor.receivedStamps!.last.region, optionalNumber.region);
+      expect(
+        processor.receivedStamps!.last.rect.height,
+        optionalNumber.region.height,
+      );
+      expect(vm.applyStamp(null), isTrue);
+      expect(vm.stampedFrames, {faceFrame});
+      expect(vm.selected, contains(optionalNumber));
+      expect(vm.canShare, isFalse);
+      expect(vm.undo(), isTrue);
+      expect(vm.stampedFrames, {faceFrame, optionalNumber});
+    });
+
+    test('顔がなくても同じ種類の枠を一件ずつ、またはまとめて置き換えられる', () async {
+      faces.found.clear();
+      final second = candidate(
+        CandidateKind.address,
+        const Rect.fromLTRB(5, 60, 110, 88),
+      );
+      text.candidates.add(second);
+      final vm = await detected();
+      expect(vm.stampTargets, {address, second});
+      expect(vm.targetFrame(second), isTrue);
+      await vm.stampEmoji('😎');
+      expect(vm.stampedFrames, {second});
+      vm.targetGroup();
+      await vm.stampEmoji('🐱');
+      expect(vm.stampedFrames, {address, second});
+      expect(vm.selected, isNot(contains(optionalNumber)));
+    });
+
     test('絵文字を選ぶと、すべての顔を隠して上に重ねる', () async {
       final viewModel = await withTwoFaces(autoHide: const {});
       expect(viewModel.selected, isEmpty);
       expect(viewModel.canStamp, isTrue);
-      expect(viewModel.stampsAllFaces, isTrue);
+      expect(viewModel.stampsWholeGroup, isTrue);
       expect(await viewModel.stampEmoji('🐱'), isTrue);
-      final frames = viewModel.faces;
+      final frames = viewModel.stampGroup;
       expect(viewModel.selected, containsAll(frames));
       expect(viewModel.stamps.map((s) => s.stamp.emoji), ['🐱', '🐱']);
       expect(viewModel.stamps.map((s) => s.rect), [
@@ -399,11 +445,11 @@ void main() {
 
     test('顔をひとつ選ぶと、その顔だけを置き換える', () async {
       final viewModel = await withTwoFaces();
-      final [first, other] = viewModel.faces;
+      final [first, other] = viewModel.stampGroup;
       await viewModel.stampEmoji('🐱');
-      expect(viewModel.targetFace(other), isTrue);
+      expect(viewModel.targetFrame(other), isTrue);
       expect(viewModel.stampTargets, {other});
-      expect(viewModel.stampsAllFaces, isFalse);
+      expect(viewModel.stampsWholeGroup, isFalse);
       await viewModel.stampEmoji('🐶');
       expect(
         {for (final s in viewModel.stamps) s.rect: s.stamp.emoji},
@@ -411,11 +457,11 @@ void main() {
       );
       expect(viewModel.targetStamp?.emoji, '🐶');
 
-      viewModel.targetFace(other);
-      expect(viewModel.stampsAllFaces, isTrue, reason: 'もう一度で全員に戻る');
+      viewModel.targetFrame(other);
+      expect(viewModel.stampsWholeGroup, isTrue, reason: 'もう一度で全員に戻る');
       expect(viewModel.targetStamp, isNull, reason: '顔ごとに違う');
-      viewModel.targetFace(first);
-      expect(viewModel.targetAllFaces(), isTrue);
+      viewModel.targetFrame(first);
+      expect(viewModel.targetGroup(), isTrue);
       expect(viewModel.stampTargets, {first, other});
     });
 
@@ -423,15 +469,15 @@ void main() {
       final viewModel = await withTwoFaces();
       await viewModel.stampEmoji('🐱');
       expect(viewModel.targetsFrosted, isFalse);
-      expect(viewModel.stampFaces(null), isTrue);
+      expect(viewModel.applyStamp(null), isTrue);
       expect(viewModel.stamps, isEmpty);
-      expect(viewModel.selected, containsAll(viewModel.faces));
+      expect(viewModel.selected, containsAll(viewModel.stampGroup));
       expect(viewModel.targetsFrosted, isTrue);
     });
 
     test('見せた顔からは重ねた画像も外れる', () async {
       final viewModel = await withTwoFaces();
-      final [first, _] = viewModel.faces;
+      final [first, _] = viewModel.stampGroup;
       await viewModel.stampEmoji('🐱');
       viewModel.toggle({first});
       expect(viewModel.selected, isNot(contains(first)));
@@ -446,11 +492,11 @@ void main() {
       expect(processor.receivedStamps, hasLength(2));
       expect(
         processor.received,
-        containsAll([for (final f in viewModel.faces) f.region]),
+        containsAll([for (final f in viewModel.stampGroup) f.region]),
         reason: '重ねた画像の下でも顔は隠す',
       );
       expect(viewModel.saved, isTrue);
-      viewModel.stampFaces(null);
+      viewModel.applyStamp(null);
       expect(viewModel.saved, isFalse, reason: '変えたらもう一度保存できる');
     });
 
@@ -479,7 +525,7 @@ void main() {
       expect(viewModel.edited, isFalse);
     });
 
-    test('検出が終わるまで、また顔がなければ置き換えられない', () async {
+    test('検出が終わるまで、また候補がなければ置き換えられない', () async {
       final scanning = create();
       await scanning.load();
       expect(scanning.canStamp, isFalse);
@@ -487,9 +533,10 @@ void main() {
       expect(await scanning.stampPhoto(), isNull);
 
       faces.found.clear();
+      text.candidates.clear();
       final noFaces = await detected();
       expect(noFaces.canStamp, isFalse);
-      expect(noFaces.stampFaces(null), isFalse);
+      expect(noFaces.applyStamp(null), isFalse);
     });
   });
 }

@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/photo/stamp_image.dart';
+import '../../../core/detection/region_detector.dart';
 import '../../../ui/glass_photo_chrome.dart';
 
-/// 顔に重ねられる絵文字。
+/// 枠に重ねられる絵文字。
 const stampEmojis = [
   '😀', '😎', '🥳', '😺', '🐶', '🐻', '🐼', '🐰', '🦊', '🙈', '👽', '🤖', //
 ];
 
-/// 顔の置き換えで選べるもの。左から、すりガラス・写真を選ぶ・選んだ写真・絵文字。
-/// 押すと、選んでいる顔（[allFaces] ならすべての顔）がすぐに変わる。
+/// 置き換えで選べるもの。左から、すりガラス・写真を選ぶ・選んだ写真・絵文字。
+/// 押すと、選んでいる枠（[wholeGroup] なら同じ種類の枠すべて）がすぐに変わる。
 /// コールバックが null の操作は押せない。
 class StampTray extends StatelessWidget {
   const StampTray({
@@ -17,8 +18,9 @@ class StampTray extends StatelessWidget {
     required this.photos,
     required this.current,
     required this.frosted,
-    required this.allFaces,
-    required this.faceCount,
+    required this.wholeGroup,
+    required this.count,
+    required this.kind,
     required this.onClose,
     required this.onTargetAll,
     required this.onFrost,
@@ -30,13 +32,14 @@ class StampTray extends StatelessWidget {
   /// この画面で選んだ写真。
   final List<StampImage> photos;
 
-  /// 選んでいる顔に今重ねている画像（顔ごとに違えば null）。
+  /// 選んでいる枠に今重ねている画像（枠ごとに違えば null）。
   final StampImage? current;
 
-  /// 選んでいる顔を、すりガラスだけで隠している。
+  /// 選んでいる枠を、すりガラスだけで隠している。
   final bool frosted;
-  final bool allFaces;
-  final int faceCount;
+  final bool wholeGroup;
+  final int count;
+  final CandidateKind kind;
   final VoidCallback onClose;
   final VoidCallback? onTargetAll;
   final VoidCallback? onFrost;
@@ -60,20 +63,22 @@ class StampTray extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Row(
             children: [
-              if (faceCount > 1)
+              if (count > 1)
                 _Choice(
-                  label: allFaces ? 'すべての顔を置き換え中' : 'すべての顔を置き換える',
-                  selected: allFaces,
+                  label: wholeGroup
+                      ? 'すべての${kind.label}を置き換え中'
+                      : 'すべての${kind.label}を置き換える',
+                  selected: wholeGroup,
                   onTap: onTargetAll,
                   child: FittedBox(
                     child: Padding(
                       padding: const EdgeInsets.all(6),
                       child: Text(
-                        '全員',
+                        kind == CandidateKind.face ? '全員' : '全件',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: allFaces ? glassMint : Colors.white,
+                          color: wholeGroup ? glassMint : Colors.white,
                         ),
                       ),
                     ),

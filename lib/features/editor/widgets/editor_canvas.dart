@@ -51,11 +51,11 @@ class EditorCanvas extends StatefulWidget {
   final List<HideRegion> regions;
   final Map<HideRegion, FrostedPatch> patches;
 
-  /// 隠した顔の上に重ねる画像と、画像を重ねた枠。
+  /// 隠した枠の上に重ねる画像と、画像を重ねた枠。
   final List<PlacedStamp> stamps;
   final Set<RegionCandidate> stamped;
 
-  /// 顔の置き換えで対象として選んでいる枠。
+  /// 画像の置き換えで対象として選んでいる枠。
   final Set<RegionCandidate> focused;
   final List<RegionCandidate> candidates;
   final Set<RegionCandidate> selected;

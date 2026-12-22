@@ -7,7 +7,7 @@ import '../../core/photo/hide_region.dart';
 /// 適用した1つの隠す範囲。検出した枠（[candidate] がある）かペンの線。
 typedef Mask = ({RegionCandidate? candidate, HideRegion region});
 
-/// 選んだ枠とペンの線を、適用した順に持つ。顔に重ねる画像も一緒に持ち、取り消せるようにする。
+/// 選んだ枠とペンの線を、適用した順に持つ。枠に重ねる画像も一緒に持ち、取り消せるようにする。
 @immutable
 class MaskSnapshot {
   MaskSnapshot(
@@ -20,13 +20,13 @@ class MaskSnapshot {
 
   final List<Mask> masks;
 
-  /// 隠した顔の上に重ねる画像。隠している枠にだけ付く。
+  /// 隠した枠の上に重ねる画像。隠している枠にだけ付く。
   final Map<RegionCandidate, StampImage> stamps;
 
   /// [stamps] を描く位置。範囲を塗った後に、この順に重ねる。
   late final List<PlacedStamp> placedStamps = List.unmodifiable([
     for (final MapEntry(:key, :value) in stamps.entries)
-      PlacedStamp(value, key.region),
+      PlacedStamp(value, key.region, text: key.kind != CandidateKind.face),
   ]);
   late final Set<RegionCandidate> selected = {
     for (final mask in masks) ?mask.candidate,
@@ -63,15 +63,15 @@ class MaskSnapshot {
   MaskSnapshot add(HideRegion stroke) =>
       MaskSnapshot([...masks, (candidate: null, region: stroke)], stamps);
 
-  /// [faces] を隠し、上に [stamp] を重ねる。null ならすりガラスだけに戻す。
-  MaskSnapshot stamp(Set<RegionCandidate> faces, StampImage? stamp) {
+  /// [targets] を隠し、上に [stamp] を重ねる。null ならすりガラスだけに戻す。
+  MaskSnapshot stamp(Set<RegionCandidate> targets, StampImage? stamp) {
     // すりガラスに戻した後も、それ以前の消しゴムで穴が開かないようにする。
-    final hidden = show(faces).hide(faces);
+    final hidden = show(targets).hide(targets);
     return MaskSnapshot(hidden.masks, {
       for (final MapEntry(:key, :value) in stamps.entries)
-        if (!faces.contains(key)) key: value,
+        if (!targets.contains(key)) key: value,
       if (stamp != null)
-        for (final face in faces) face: stamp,
+        for (final target in targets) target: stamp,
     });
   }
 }
@@ -135,14 +135,14 @@ class MaskHistory {
     return true;
   }
 
-  /// [faces] を隠して [stamp] を重ねる（null ならすりガラスに戻す）。
+  /// [targets] を隠して [stamp] を重ねる（null ならすりガラスに戻す）。
   /// すでにそのとおりなら取り消しの手を増やさない。変わったかを返す。
-  bool stamp(Set<RegionCandidate> faces, StampImage? stamp) {
-    if (faces.isEmpty ||
-        faces.every((f) => selected.contains(f) && stamps[f] == stamp)) {
+  bool stamp(Set<RegionCandidate> targets, StampImage? stamp) {
+    if (targets.isEmpty ||
+        targets.every((f) => selected.contains(f) && stamps[f] == stamp)) {
       return false;
     }
-    _apply(_current.stamp(faces, stamp));
+    _apply(_current.stamp(targets, stamp));
     return true;
   }
 

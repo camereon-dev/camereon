@@ -7,16 +7,27 @@ class StampSelection {
   StampSelection(this._history);
 
   final MaskHistory _history;
+  CandidateKind? _kind;
   RegionCandidate? _target;
   Object? _request;
 
   bool get pending => _request != null;
   bool get all => _target == null;
 
-  Set<RegionCandidate> targets(List<RegionCandidate> faces) {
+  /// 顔があるときは顔から始め、ほかの種類を選ぶまでまとめて扱う。
+  List<RegionCandidate> group(List<RegionCandidate> candidates) {
+    final kind =
+        _kind ??
+        (candidates.any((c) => c.kind == CandidateKind.face)
+            ? CandidateKind.face
+            : candidates.firstOrNull?.kind);
+    return candidates.where((c) => c.kind == kind).toList();
+  }
+
+  Set<RegionCandidate> targets(List<RegionCandidate> group) {
     final target = _target;
-    if (target != null && faces.contains(target)) return {target};
-    return faces.toSet();
+    if (target != null && group.contains(target)) return {target};
+    return group.toSet();
   }
 
   StampImage? current(Set<RegionCandidate> targets) {
@@ -30,6 +41,7 @@ class StampSelection {
 
   void select(RegionCandidate? target) {
     cancel();
+    if (target != null) _kind = target.kind;
     _target = _target == target ? null : target;
   }
 
