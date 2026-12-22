@@ -81,7 +81,7 @@ class AppServices {
   final PhotoSharer sharer;
   final PhotoFaceDetector faces;
 
-  /// 住所と電話番号を探すための、端末内で動く OCR。
+  /// 住所・番号・メールアドレスを探すための、端末内で動く OCR。
   final TextRecognizer text;
   final RegionDetector Function(AddressDetectionMode mode)? _textDetector;
 
@@ -96,7 +96,7 @@ class AppServices {
   final SystemSettingsService systemSettings;
   final AppInfoService appInfo;
 
-  /// [text] を使って、1枚の写真から住所と電話番号を探す。
+  /// [text] を使って、1枚の写真から住所・番号・メールアドレスを探す。
   RegionDetector textDetector(AddressDetectionMode mode) =>
       _textDetector?.call(mode) ??
       JapaneseAddressDetector(recognizer: text, addressMode: mode);
