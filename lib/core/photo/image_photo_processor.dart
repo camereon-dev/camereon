@@ -1,4 +1,3 @@
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'stamp_image.dart';
@@ -6,6 +5,7 @@ import 'hide_region.dart';
 import 'photo_images.dart';
 import 'photo_processing_exception.dart';
 import 'photo_processor.dart';
+import 'src/background.dart';
 import 'src/photo_processing_worker.dart';
 
 /// JPEG・静止 PNG を端末内で処理する。ディスク・画面・プラグインには依存しない。
@@ -112,7 +112,7 @@ Future<ProcessedPixels> _redact(
 
 Future<ProcessedPixels> _run(ProcessedPixels Function() work) async {
   try {
-    return await Isolate.run(work, debugName: 'photo-processing');
+    return await runInBackground(work, debugName: 'photo-processing');
   } on PhotoProcessingException {
     rethrow;
   } catch (_) {

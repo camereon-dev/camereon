@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:isolate';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -7,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'hide_region.dart';
 import 'image_photo_processor.dart';
 import 'photo_images.dart';
+import 'src/background.dart';
 import 'src/frosted_fill.dart';
 
 /// 編集画面に重ねる、1 つの範囲のすりガラスの塗り。
@@ -153,7 +153,7 @@ class IsolateFrostedPreviewer implements FrostedPreviewer {
     // the window is transparent so stacked patches never repaint originals.
     final ({Uint8List rgba, int left, int top, int width, int height})? layer;
     try {
-      layer = await Isolate.run(
+      layer = await runInBackground(
         () => frostOverlay(crop, w, h, 4, local),
         debugName: 'frosted-preview',
       );
