@@ -134,6 +134,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
   bool get scanIncomplete => _detection.incomplete;
   bool get canRetry => _detection.canRetry;
   bool get truncated => _detection.truncated;
+  bool get needsSaveConfirmation => scanIncomplete || truncated;
 
   /// 検出中は写真をぼかしたまま編集させない。隠し漏れのある元写真を見せないため。
   bool get canEdit => !_busy && _source != null && !scanning;
@@ -258,7 +259,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
     return true;
   }
 
-  /// すべての顔を置き換えの対象に戻す。
+  /// 同じ種類の枠すべてを置き換えの対象に戻す。
   bool targetGroup() {
     if (stampsWholeGroup) return false;
     _selection.select(null);

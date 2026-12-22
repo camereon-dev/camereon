@@ -152,6 +152,20 @@ void main() {
     expect(editor.painter(tester).regions, [address.region]);
   });
 
+  testWidgets('元写真を表示中にアプリを離れたら指が離れる前でも隠す', (tester) async {
+    await openWithAddress(tester);
+    final peek = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('peek-original'))),
+    );
+    await tester.pump();
+    expect(selectionPainters, findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(editor.painter(tester).regions, [address.region]);
+    await peek.up();
+  });
+
   testWidgets('saving waits for the pen stroke to finish', (tester) async {
     final processor = await openWithAddress(tester);
     final photo = tester.getRect(find.bySemanticsLabel('撮影した写真'));

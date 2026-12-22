@@ -96,6 +96,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_peeking && state != AppLifecycleState.resumed) {
+      setState(() => _peeking = false);
+    }
     switch (state) {
       // 通知を引き出しただけ（inactive）では止めない。裏に回ったときだけ止める
       case AppLifecycleState.hidden:
@@ -198,8 +201,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   Future<void> _save() async {
     if (!_canSave) return;
-    if (_editor.scanIncomplete) {
-      // 検出に失敗しても保存はできるが、うっかり保存しないよう確かめる
+    if (_editor.needsSaveConfirmation) {
+      // 検出の失敗や件数上限による隠し忘れを防ぐ
       final retryAvailable = _editor.canRetry;
       final choice = await confirmPartialSave(
         context,
