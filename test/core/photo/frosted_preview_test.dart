@@ -14,10 +14,10 @@ void main() {
     img.fill(image, color: img.ColorRgb8(30, 90, 200));
     img.fillRect(
       image,
-      x1: 150,
-      y1: 50,
-      x2: 250,
-      y2: 150,
+      x1: 170,
+      y1: 70,
+      x2: 230,
+      y2: 130,
       color: img.ColorRgb8(250, 250, 250),
     );
     final photo = SourcePhoto(
