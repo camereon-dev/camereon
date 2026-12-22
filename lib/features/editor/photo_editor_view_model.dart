@@ -128,7 +128,9 @@ class PhotoEditorViewModel extends ChangeNotifier {
   /// 開いてから利用者が手を加えた。
   bool get edited => _history.edited;
 
-  bool get scanning => _detection.scanning;
+  // 読み込み直後に裏に回った場合も、検出を始めるまで元の写真を見せない。
+  bool get scanning =>
+      _source != null && (!_detection.started || _detection.scanning);
   bool get scanIncomplete => _detection.incomplete;
   bool get canRetry => _detection.canRetry;
   bool get truncated => _detection.truncated;

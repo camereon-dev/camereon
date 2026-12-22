@@ -51,6 +51,7 @@ class DetectionSession extends ChangeNotifier {
     ..._textFrames,
   ];
 
+  bool get started => _started;
   bool get scanning => _textRunning || _faces == _Faces.detecting;
 
   /// 検出が失敗か中断した。見つかっていない枠があるかもしれない。

@@ -240,6 +240,21 @@ void main() {
     });
   });
 
+  test('読み込み後、検出を始める前に裏に回っても元の写真を表示・保存できない', () async {
+    final viewModel = create();
+    await viewModel.load();
+    expect(viewModel.scanning, isTrue);
+    expect(viewModel.canEdit, isFalse);
+    viewModel.startDetection(active: false);
+    expect(viewModel.scanning, isTrue);
+    expect(await viewModel.save(), isNull);
+    expect(saver.calls, 0);
+    viewModel.startDetection(active: true);
+    await pumpEventQueue();
+    expect(viewModel.scanning, isFalse);
+    expect(viewModel.canSave, isTrue);
+  });
+
   test('nothing can be edited or saved until detection ends', () async {
     final pending = Completer<RegionDetection>();
     text.pending = pending;
