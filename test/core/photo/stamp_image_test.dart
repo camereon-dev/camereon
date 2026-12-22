@@ -35,16 +35,16 @@ List<int> at(Uint8List pixels, int width, int x, int y) {
   return pixels.sublist(i, i + 3);
 }
 
-/// 中央に元の顔の代わりの白い四角を置いた、まわりが青い写真。
+/// 隠す楕円の内側に元の顔の代わりの白い四角を置いた、まわりが青い写真。
 SourcePhoto photoWithFace() {
   final image = img.Image(width: 120, height: 80);
   img.fill(image, color: img.ColorRgb8(30, 90, 200));
   img.fillRect(
     image,
-    x1: 40,
-    y1: 20,
-    x2: 80,
-    y2: 60,
+    x1: 48,
+    y1: 28,
+    x2: 72,
+    y2: 52,
     color: img.ColorRgb8(255, 255, 255),
   );
   return SourcePhoto(bytes: img.encodePng(image), width: 120, height: 80);

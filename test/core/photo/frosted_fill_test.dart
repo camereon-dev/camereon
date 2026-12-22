@@ -208,4 +208,25 @@ void main() {
       }
     }
   });
+
+  test('暗い画面に写った顔は、明るい周りではなく画面の黒で埋める', () {
+    const w = 300, h = 300;
+    final px = Uint8List(w * h * 3);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final i = (y * w + x) * 3;
+        final phone = x >= 60 && x < 240 && y >= 30 && y < 270;
+        // 机の色の中に黒いスマホ、その画面にうっすら写った顔
+        final face = phone && x >= 80 && x < 220 && y >= 60 && y < 220;
+        px[i] = phone ? (face ? 45 : 15) : 230;
+        px[i + 1] = phone ? (face ? 42 : 15) : 210;
+        px[i + 2] = phone ? (face ? 40 : 18) : 170;
+      }
+    }
+    frostShapes(px, w, h, 3, [shape(1, 80, 60, 220, 220)]);
+    for (final (x, y) in [(150, 140), (95, 140), (205, 140), (150, 75)]) {
+      final i = (y * w + x) * 3;
+      expect(px[i], lessThan(40), reason: '($x, $y) は画面の黒になる');
+    }
+  });
 }

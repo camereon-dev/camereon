@@ -22,8 +22,8 @@ const _revealed = 2;
 /// 周囲の画素だけから作った「すりガラス」の塗りで形の内側を置き換える。
 ///
 /// 内側の画素は一切参照しない（内容は捨てる）ので黒塗りと同じく復元できない。
-/// 塗りは形の外側の色を大きくぼかしたもので、縁は外側へ向けて数画素だけ
-/// なじませる。質感が平坦になりすぎないよう、周囲の色のばらつきに応じた
+/// 塗りは形の縁のすぐ外側の色を内側へなめらかにつないだもので、縁は外側へ向けて
+/// 数画素だけなじませる。質感が平坦になりすぎないよう、周囲の色のばらつきに応じた
 /// 弱いノイズを決定的に加える。[channels] は 3（RGB）か 4（RGBA）。
 void frostShapes(
   Uint8List pixels,
@@ -243,7 +243,6 @@ void _frost(
   Uint8List? overlay,
 }) {
   final double feather = featherOf(s);
-  final double reach = reachOf(s);
   final window = frostWindow(s, width, height);
   final int left = window.left;
   final int top = window.top;
@@ -268,53 +267,78 @@ void _frost(
     }
   }
 
+  // 縁: 内側は 1、外側は距離に応じて 0 へ。内側の内容が残る方向にはぼかさない。
+  final alpha = Float32List(bw * bh);
+  for (var i = 0; i < alpha.length; i++) {
+    alpha[i] = inside[i].toDouble();
+  }
+  _boxBlur32(alpha, bw, bh, feather.round());
+
   // 塗りの色場は縮小した格子で作る。大きくぼかすので解像度は要らない。
-  // 窓が大きいときは画素も間引いて集計する。
   final double scale = math.min(1.0, 384 / math.max(w, h));
   final int gw = math.max(1, (w * scale).ceil());
   final int gh = math.max(1, (h * scale).ceil());
-  final int step = math.max(1, (1 / scale).floor());
   final sums = Float64List(gw * gh * 3);
   final squares = Float64List(gw * gh);
   final weights = Float64List(gw * gh);
-  for (var y = 0; y < h; y += step) {
-    final int gy = math.min(gh - 1, (y * scale).floor());
-    for (var x = 0; x < w; x += step) {
-      if (excluded != null) {
-        if (excluded[(top + y) * width + left + x] == _hidden) continue;
-      } else {
-        final int iy = top + y - bandTop;
-        final int ix = left + x - bandLeft;
-        if (iy >= 0 &&
-            iy < bh &&
-            ix >= 0 &&
-            ix < bw &&
-            inside[iy * bw + ix] != 0) {
-          continue;
-        }
+  // 隠した画素（ほかの範囲も含む）は色に使わない
+  bool hidden(int x, int y) {
+    if (excluded != null) return excluded[y * width + x] == _hidden;
+    final int iy = y - bandTop;
+    final int ix = x - bandLeft;
+    return iy >= 0 &&
+        iy < bh &&
+        ix >= 0 &&
+        ix < bw &&
+        inside[iy * bw + ix] != 0;
+  }
+
+  void add(int x, int y) {
+    final int gi =
+        math.min(gh - 1, ((y - top) * scale).floor()) * gw +
+        math.min(gw - 1, ((x - left) * scale).floor());
+    final int p = (y * width + x) * channels;
+    final r = px[p].toDouble(), g = px[p + 1].toDouble();
+    final b = px[p + 2].toDouble();
+    sums[gi * 3] += r;
+    sums[gi * 3 + 1] += g;
+    sums[gi * 3 + 2] += b;
+    final luma = .299 * r + .587 * g + .114 * b;
+    squares[gi] += luma * luma;
+    weights[gi] += 1;
+  }
+
+  // まず縁のすぐ外側（なじませ幅の帯）の色だけを集める。離れた色を混ぜないので、
+  // 黒い画面の中の顔は黒く、机の上の文字は机の色で埋まる
+  for (var y = 0; y < bh; y++) {
+    for (var x = 0; x < bw; x++) {
+      final i = y * bw + x;
+      if (inside[i] != 0 || alpha[i] <= 0) continue;
+      if (hidden(bandLeft + x, bandTop + y)) continue;
+      add(bandLeft + x, bandTop + y);
+    }
+  }
+  // 帯がほかの隠す範囲で埋まっているときだけ、周りの窓全体から集める
+  if (!weights.any((v) => v > 0)) {
+    final int step = math.max(1, (1 / scale).floor());
+    for (var y = top; y < top + h; y += step) {
+      for (var x = left; x < left + w; x += step) {
+        if (!hidden(x, y)) add(x, y);
       }
-      final int gi = gy * gw + math.min(gw - 1, (x * scale).floor());
-      final int p = ((top + y) * width + left + x) * channels;
-      final r = px[p].toDouble(),
-          g = px[p + 1].toDouble(),
-          b = px[p + 2].toDouble();
-      sums[gi * 3] += r;
-      sums[gi * 3 + 1] += g;
-      sums[gi * 3 + 2] += b;
-      final luma = .299 * r + .587 * g + .114 * b;
-      squares[gi] += luma * luma;
-      weights[gi] += 1;
     }
   }
   var total = 0.0;
   for (final v in weights) {
     total += v;
   }
-  final int radius = math.max(1, (reach * scale).round());
-  for (var pass = 0; pass < 3; pass++) {
-    _boxBlur(sums, gw, gh, 3, radius);
-    _boxBlur(squares, gw, gh, 1, radius);
-    _boxBlur(weights, gw, gh, 1, radius);
+  if (total > 0) {
+    _fillFromNearest(sums, squares, weights, gw, gh);
+    // 縮小格子の継ぎ目が見えないよう、縁のなじませ幅だけ軽くならす
+    final int smooth = math.max(1, (feather * scale).round());
+    for (var pass = 0; pass < 2; pass++) {
+      _boxBlur(sums, gw, gh, 3, smooth);
+      _boxBlur(squares, gw, gh, 1, smooth);
+    }
   }
   // Pack the grid once: r, g, b and the luma deviation per cell.
   final grid = Float32List(gw * gh * 4);
@@ -339,12 +363,6 @@ void _frost(
         : 0;
   }
 
-  // 縁: 内側は 1、外側は距離に応じて 0 へ。内側の内容が残る方向にはぼかさない。
-  final alpha = Float32List(bw * bh);
-  for (var i = 0; i < alpha.length; i++) {
-    alpha[i] = inside[i].toDouble();
-  }
-  _boxBlur32(alpha, bw, bh, feather.round());
   final seed =
       s.left * 73856093 ^ s.top * 19349663 ^ s.right * 83492791 ^ s.bottom;
   final sample = Float32List(4);
@@ -380,6 +398,93 @@ void _frost(
       px[p + 1] = _mix(px[p + 1], sample[1] + noise, a);
       px[p + 2] = _mix(px[p + 2], sample[2] + noise, a);
     }
+  }
+}
+
+/// 色のない格子（隠す範囲）を、いちばん近くにある周りの色から埋める（pull-push）。
+///
+/// 縮小を重ねて周りの色を集め、細かい段から順に、自分の色がなければ一段粗い色で
+/// 補う。すぐ外側の色ほど強く効くので、黒い画面の中の範囲は黒く、明るい机の上は
+/// 明るく埋まる。遠くの色を広く平均して灰色になることがない。
+/// 終わると [sums]・[squares] は色と輝度の二乗の平均、[weights] はすべて 1 になる。
+void _fillFromNearest(
+  Float64List sums,
+  Float64List squares,
+  Float64List weights,
+  int gw,
+  int gh,
+) {
+  const channels = 5;
+  final levels = <(Float64List, int, int)>[];
+  var data = Float64List(gw * gh * channels);
+  for (var i = 0; i < gw * gh; i++) {
+    data[i * channels] = sums[i * 3];
+    data[i * channels + 1] = sums[i * 3 + 1];
+    data[i * channels + 2] = sums[i * 3 + 2];
+    data[i * channels + 3] = squares[i];
+    data[i * channels + 4] = weights[i];
+  }
+  var w = gw, h = gh;
+  levels.add((data, w, h));
+  while (w > 1 || h > 1) {
+    final nw = (w + 1) >> 1, nh = (h + 1) >> 1;
+    final next = Float64List(nw * nh * channels);
+    for (var y = 0; y < h; y++) {
+      for (var x = 0; x < w; x++) {
+        final from = (y * w + x) * channels;
+        final to = ((y >> 1) * nw + (x >> 1)) * channels;
+        for (var c = 0; c < channels; c++) {
+          next[to + c] += data[from + c];
+        }
+      }
+    }
+    levels.add((next, nw, nh));
+    data = next;
+    w = nw;
+    h = nh;
+  }
+  // 最も粗い段は 1 マス。周りが少しでもあれば色が決まる。
+  final top = levels.last.$1;
+  for (var c = 0; c < 4; c++) {
+    top[c] = top[4] > 0 ? top[c] / top[4] : 0;
+  }
+  top[4] = 1;
+  for (var k = levels.length - 2; k >= 0; k--) {
+    final (cells, cw, ch) = levels[k];
+    final (parent, pw, ph) = levels[k + 1];
+    for (var y = 0; y < ch; y++) {
+      final py = ((y + .5) / 2 - .5).clamp(0.0, ph - 1.0);
+      final y0 = py.floor(), y1 = math.min(ph - 1, y0 + 1);
+      final ty = py - y0;
+      for (var x = 0; x < cw; x++) {
+        final px = ((x + .5) / 2 - .5).clamp(0.0, pw - 1.0);
+        final x0 = px.floor(), x1 = math.min(pw - 1, x0 + 1);
+        final tx = px - x0;
+        final i = (y * cw + x) * channels;
+        final weight = cells[i + 4];
+        final own = math.min(1.0, weight);
+        for (var c = 0; c < 4; c++) {
+          final coarse =
+              (parent[(y0 * pw + x0) * channels + c] * (1 - tx) +
+                      parent[(y0 * pw + x1) * channels + c] * tx) *
+                  (1 - ty) +
+              (parent[(y1 * pw + x0) * channels + c] * (1 - tx) +
+                      parent[(y1 * pw + x1) * channels + c] * tx) *
+                  ty;
+          final mine = weight > 0 ? cells[i + c] / weight : 0.0;
+          cells[i + c] = mine * own + coarse * (1 - own);
+        }
+        cells[i + 4] = 1;
+      }
+    }
+  }
+  final filled = levels.first.$1;
+  for (var i = 0; i < gw * gh; i++) {
+    sums[i * 3] = filled[i * channels];
+    sums[i * 3 + 1] = filled[i * channels + 1];
+    sums[i * 3 + 2] = filled[i * channels + 2];
+    squares[i] = filled[i * channels + 3];
+    weights[i] = 1;
   }
 }
 
