@@ -161,31 +161,6 @@ void main() {
     expect(switchOn(tester, 'camera-grid-setting'), isTrue);
   });
 
-  testWidgets('adds and removes a custom word', (tester) async {
-    await open(tester);
-    await tester.tap(find.byKey(const ValueKey('custom-words-setting')));
-    await tester.pumpAndSettle();
-
-    await tester.enterText(
-      find.byKey(const ValueKey('custom-word-input')),
-      '社外秘',
-    );
-    await tester.tap(find.byKey(const ValueKey('add-custom-word')));
-    await tester.pump();
-    expect(settings.value.customWords, ['社外秘']);
-    await settings.saved;
-    expect(store.saved?.customWords, ['社外秘']);
-
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey('custom-word-社外秘')),
-        matching: find.byTooltip('削除'),
-      ),
-    );
-    await tester.pump();
-    expect(settings.value.customWords, isEmpty);
-  });
-
   testWidgets('opens with the saved settings', (tester) async {
     await open(
       tester,

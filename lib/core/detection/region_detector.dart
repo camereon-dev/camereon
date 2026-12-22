@@ -6,7 +6,6 @@ enum CandidateKind {
   address('住所'),
   phone('番号'),
   email('メールアドレス'),
-  customWord('登録ワード'),
   face('顔');
 
   const CandidateKind(this.label);

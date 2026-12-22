@@ -5,23 +5,20 @@ import '../photo/hide_region.dart';
 import '../photo/photo_images.dart';
 import 'address_detection_mode.dart';
 import 'region_detector.dart';
-import 'custom_word_detector.dart';
 import 'email_detector.dart';
 import 'place_name_dictionary.dart';
 import 'japanese_phone_number_detector.dart';
 import 'text_recognizer.dart';
 import 'text_region.dart';
 
-/// 端末の OCR 結果から住所・番号・メールアドレス・登録ワードの候補を返す。
+/// 端末の OCR 結果から、住所・番号・メールアドレスの候補をまとめて返す。
 class JapaneseAddressDetector implements RegionDetector {
   JapaneseAddressDetector({
     required this._recognizer,
     this.addressMode = AddressDetectionMode.placeNames,
-    this.customWords = const [],
     this._pixels = analysisPixels,
   });
   final AddressDetectionMode addressMode;
-  final List<String> customWords;
   final TextRecognizer _recognizer;
   final Future<RawPixels> Function(SourcePhoto) _pixels;
   bool _working = false;
@@ -73,12 +70,6 @@ class JapaneseAddressDetector implements RegionDetector {
           ),
           ...phones,
           ...emailCandidates(glyphs, photo.width, photo.height),
-          ...customWordCandidates(
-            glyphs,
-            customWords,
-            photo.width,
-            photo.height,
-          ),
         ],
         truncated: text.truncated || phones.length >= 100,
       );

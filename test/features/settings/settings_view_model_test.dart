@@ -60,15 +60,4 @@ void main() {
     expect(viewModel.saveFailed, isFalse);
     expect(store.saved?.showGrid, isTrue);
   });
-
-  test('カスタムワードを即時反映して保存する', () async {
-    final store = MemorySettingsStore();
-    final viewModel = SettingsViewModel(SettingsRepository(store));
-    addTearDown(viewModel.dispose);
-
-    viewModel.setCustomWords(['社外秘']);
-    expect(viewModel.current.customWords, ['社外秘']);
-    await pumpEventQueue();
-    expect(store.saved?.customWords, ['社外秘']);
-  });
 }

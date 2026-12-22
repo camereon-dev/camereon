@@ -64,7 +64,6 @@ class PhotoEditorViewModel extends ChangeNotifier {
     required XFile photo,
     required AddressDetectionMode addressMode,
     required Set<CandidateKind> autoHideKinds,
-    List<String> customWords = const [],
     List<RegionCandidate> Function(SourcePhoto)? initialCandidates,
   }) => PhotoEditorViewModel(
     photo: photo,
@@ -72,7 +71,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
     savePhoto: SaveRedactedPhoto(services.processor, services.saver),
     sharer: services.sharer,
     faceDetector: services.faces,
-    textDetector: services.textDetector(addressMode, customWords: customWords),
+    textDetector: services.textDetector(addressMode),
     previewer: services.previewer(),
     autoHideKinds: autoHideKinds,
     systemSettings: services.systemSettings,
@@ -200,8 +199,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
   }
 
   bool _shouldHide(RegionCandidate candidate) =>
-      (candidate.kind == CandidateKind.customWord ||
-          _autoHideKinds.contains(candidate.kind)) &&
+      _autoHideKinds.contains(candidate.kind) &&
       (candidate is! PhoneNumberCandidate || candidate.automaticallySelected);
 
   /// 自動で隠したものは「元に戻す」の対象にしない（[MaskHistory] を参照）。

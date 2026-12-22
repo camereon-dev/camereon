@@ -124,17 +124,6 @@ void main() {
       expect(viewModel.edited, isFalse, reason: 'automatic, not an edit');
     });
 
-    test('登録ワードは自動で隠し、設定の種類スイッチには依存しない', () async {
-      final word = candidate(
-        CandidateKind.customWord,
-        const Rect.fromLTRB(10, 60, 80, 80),
-      );
-      text.candidates.add(word);
-      final viewModel = await detected(autoHide: const {});
-      expect(viewModel.selected, contains(word));
-      expect(viewModel.regions, contains(word.region));
-    });
-
     test(
       'a kind not hidden automatically is framed but starts visible',
       () async {

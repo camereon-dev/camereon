@@ -34,7 +34,6 @@ class PhotoEditorScreen extends StatefulWidget {
     this.onSourceLoaded,
     this.initialCandidates,
     this.addressMode = AddressDetectionMode.placeNames,
-    this.customWords = const [],
     this.autoHideKinds = const {
       CandidateKind.address,
       CandidateKind.phone,
@@ -48,7 +47,6 @@ class PhotoEditorScreen extends StatefulWidget {
   final XFile photo;
   final ValueChanged<SourcePhoto>? onSourceLoaded;
   final AddressDetectionMode addressMode;
-  final List<String> customWords;
 
   /// 最初から隠す種類。ほかの種類も枠は出て、タップで隠せる。
   final Set<CandidateKind> autoHideKinds;
@@ -73,7 +71,6 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     context.read<AppServices>(),
     photo: widget.photo,
     addressMode: widget.addressMode,
-    customWords: widget.customWords,
     autoHideKinds: widget.autoHideKinds,
     initialCandidates: widget.initialCandidates,
   );
