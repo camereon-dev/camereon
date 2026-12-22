@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
@@ -14,12 +15,20 @@ class CandidateOverlay extends StatelessWidget {
     required this.imageWidth,
     required this.imageHeight,
     this.selectedCandidates = const {},
+    this.stamped = const {},
+    this.focused = const {},
     this.onToggle,
   });
   final List<RegionCandidate> candidates;
   final int imageWidth;
   final int imageHeight;
   final Set<RegionCandidate> selectedCandidates;
+
+  /// 画像を重ねた枠。画像の色を変えないよう、内側を塗らない。
+  final Set<RegionCandidate> stamped;
+
+  /// 置き換える対象として選んでいる枠。太い線で目立たせる。
+  final Set<RegionCandidate> focused;
   final ValueChanged<RegionCandidate>? onToggle;
   Set<HideRegion> get selectedRegions => {
     for (final c in selectedCandidates) c.region,
@@ -37,6 +46,8 @@ class CandidateOverlay extends StatelessWidget {
       painter: CandidatePainter(
         candidates: candidates,
         selected: selectedCandidates,
+        stamped: stamped,
+        focused: focused,
         imageWidth: imageWidth,
         imageHeight: imageHeight,
         reveal: value,
@@ -53,10 +64,14 @@ class CandidatePainter extends CustomPainter {
     required this.imageWidth,
     required this.imageHeight,
     required this.reveal,
+    this.stamped = const {},
+    this.focused = const {},
     this.onToggle,
   });
   final List<RegionCandidate> candidates;
   final Set<RegionCandidate> selected;
+  final Set<RegionCandidate> stamped;
+  final Set<RegionCandidate> focused;
   final int imageWidth;
   final int imageHeight;
   final double reveal;
@@ -94,13 +109,26 @@ class CandidatePainter extends CustomPainter {
       ..color = glassMint.withValues(alpha: .95 * reveal)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6;
+    final focusEdge = Paint()
+      ..color = Colors.white.withValues(alpha: reveal)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3;
     for (final candidate in candidates) {
       final applied = selected.contains(candidate);
       // 形は写真の画素で持っているので、表示の大きさに合わせる
       final path = candidate.region.toPath().transform(toCanvas);
       canvas.drawPath(path, shadow);
-      canvas.drawPath(path, applied ? appliedFill : idleFill);
-      canvas.drawPath(path, applied ? appliedEdge : idleEdge);
+      if (!stamped.contains(candidate)) {
+        canvas.drawPath(path, applied ? appliedFill : idleFill);
+      }
+      canvas.drawPath(
+        path,
+        focused.contains(candidate)
+            ? focusEdge
+            : applied
+            ? appliedEdge
+            : idleEdge,
+      );
       final rect = _rect(candidate, size);
       if (applied && rect.width >= 28 && rect.height >= 28) {
         final center = rect.topRight + const Offset(-12, 12);
@@ -145,6 +173,8 @@ class CandidatePainter extends CustomPainter {
   bool shouldRepaint(CandidatePainter oldDelegate) =>
       oldDelegate.candidates != candidates ||
       oldDelegate.selected != selected ||
+      !setEquals(oldDelegate.stamped, stamped) ||
+      !setEquals(oldDelegate.focused, focused) ||
       oldDelegate.reveal != reveal ||
       oldDelegate.imageWidth != imageWidth ||
       oldDelegate.imageHeight != imageHeight;

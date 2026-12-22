@@ -3,7 +3,9 @@ import '../core/detection/address_detection_mode.dart';
 import '../core/detection/japanese_address_detector.dart';
 import '../core/detection/region_detector.dart';
 import '../core/detection/text_recognizer.dart';
+import '../core/photo/face_stamp.dart';
 import '../core/photo/flutter_photo_processor.dart';
+import '../core/photo/flutter_stamp_renderer.dart';
 import '../core/photo/frosted_preview.dart';
 import '../core/photo/photo_processor.dart';
 import '../core/photo/photo_saver.dart';
@@ -40,6 +42,7 @@ class AppServices {
     this._textDetector,
     PhotoProcessor? processor,
     FrostedPreviewer Function()? previewer,
+    StampRenderer? stamps,
     SystemSettingsService? systemSettings,
     AppInfoService? appInfo,
   }) : camera = camera ?? CameraSessionService.new,
@@ -54,6 +57,7 @@ class AppServices {
        text = text ?? PlatformTextRecognizer(),
        processor = processor ?? FlutterPhotoProcessor(),
        previewer = previewer ?? FrostedPreviewer.new,
+       stamps = stamps ?? const FlutterStampRenderer(),
        systemSettings = systemSettings ?? const SystemSettingsService(),
        appInfo = appInfo ?? const AppInfoService();
 
@@ -86,6 +90,9 @@ class AppServices {
 
   /// 写真ごとに新しいすりガラスのプレビューを作る。それぞれがその写真の画素を持つ。
   final FrostedPreviewer Function() previewer;
+
+  /// 顔に重ねる絵文字や写真を画像にする。
+  final StampRenderer stamps;
   final SystemSettingsService systemSettings;
   final AppInfoService appInfo;
 

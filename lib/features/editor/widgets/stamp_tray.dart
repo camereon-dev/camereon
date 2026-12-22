@@ -1,0 +1,182 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/photo/face_stamp.dart';
+import '../../../ui/glass_photo_chrome.dart';
+
+/// 顔に重ねられる絵文字。
+const stampEmojis = [
+  '😀', '😎', '🥳', '😺', '🐶', '🐻', '🐼', '🐰', '🦊', '🙈', '👽', '🤖', //
+];
+
+/// 顔の置き換えで選べるもの。左から、すりガラス・写真を選ぶ・選んだ写真・絵文字。
+/// 押すと、選んでいる顔（[allFaces] ならすべての顔）がすぐに変わる。
+/// コールバックが null の操作は押せない。
+class StampTray extends StatelessWidget {
+  const StampTray({
+    super.key,
+    required this.photos,
+    required this.current,
+    required this.frosted,
+    required this.allFaces,
+    required this.faceCount,
+    required this.onClose,
+    required this.onTargetAll,
+    required this.onFrost,
+    required this.onPickPhoto,
+    required this.onStamp,
+    required this.onEmoji,
+  });
+
+  /// この画面で選んだ写真。
+  final List<FaceStamp> photos;
+
+  /// 選んでいる顔に今重ねている画像（顔ごとに違えば null）。
+  final FaceStamp? current;
+
+  /// 選んでいる顔を、すりガラスだけで隠している。
+  final bool frosted;
+  final bool allFaces;
+  final int faceCount;
+  final VoidCallback onClose;
+  final VoidCallback? onTargetAll;
+  final VoidCallback? onFrost;
+  final VoidCallback? onPickPhoto;
+  final ValueChanged<FaceStamp>? onStamp;
+  final ValueChanged<String>? onEmoji;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      GlassIconButton(
+        label: '置き換えを終える',
+        icon: Icons.check_rounded,
+        onPressed: onClose,
+      ),
+      Container(width: 1, height: 20, color: Colors.white12),
+      Expanded(
+        child: SingleChildScrollView(
+          key: const ValueKey('stamp-tray'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Row(
+            children: [
+              if (faceCount > 1)
+                _Choice(
+                  label: allFaces ? 'すべての顔を置き換え中' : 'すべての顔を置き換える',
+                  selected: allFaces,
+                  onTap: onTargetAll,
+                  child: FittedBox(
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Text(
+                        '全員',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: allFaces ? glassMint : Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              _Choice(
+                label: 'すりガラスで隠す',
+                selected: frosted,
+                onTap: onFrost,
+                child: const Icon(
+                  Icons.blur_on_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              _Choice(
+                label: '写真を選んで置き換える',
+                selected: false,
+                onTap: onPickPhoto,
+                child: const Icon(
+                  Icons.add_photo_alternate_outlined,
+                  color: Colors.white,
+                  size: 22,
+                ),
+              ),
+              for (final (i, photo) in photos.indexed)
+                _Choice(
+                  label: '選んだ写真${i + 1}にする',
+                  selected: identical(current, photo),
+                  onTap: onStamp == null ? null : () => onStamp!(photo),
+                  child: ClipOval(
+                    child: RawImage(
+                      image: photo.image,
+                      width: 32,
+                      height: 32,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+              for (final emoji in stampEmojis)
+                _Choice(
+                  label: '$emojiにする',
+                  selected: current?.emoji == emoji,
+                  onTap: onEmoji == null ? null : () => onEmoji!(emoji),
+                  // 文字サイズの設定で丸からはみ出さないよう、絵文字は大きさを固定する
+                  child: Text(
+                    emoji,
+                    textScaler: TextScaler.noScaling,
+                    style: const TextStyle(fontSize: 24, height: 1.1),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+class _Choice extends StatelessWidget {
+  const _Choice({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    required this.child,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    child: Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white.withValues(alpha: selected ? .16 : .06),
+              border: Border.all(
+                color: selected ? glassMint : Colors.transparent,
+                width: 2,
+              ),
+            ),
+            child: Opacity(opacity: onTap == null ? .4 : 1, child: child),
+          ),
+        ),
+      ),
+    ),
+  );
+}

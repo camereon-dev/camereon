@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart';
 import '../../core/analysis/face_detection.dart';
 import '../../core/detection/japanese_phone_number_detector.dart';
 import '../../core/detection/region_detector.dart';
+import '../../core/photo/face_stamp.dart';
+import '../../core/photo/flutter_stamp_renderer.dart';
 import '../../core/photo/frosted_preview.dart';
 import '../../core/photo/hide_region.dart';
 import '../../core/photo/photo_images.dart';
@@ -13,17 +15,22 @@ import '../../core/photo/photo_sharer.dart';
 import '../../core/detection/address_detection_mode.dart';
 import '../../services/app_services.dart';
 import '../../services/capture_files_service.dart';
+import '../../services/photo_picker_service.dart';
 import '../../services/system_settings_service.dart';
 import '../../usecases/load_photo.dart';
 import '../../usecases/save_redacted_photo.dart';
 import 'detection_session.dart';
+import 'face_stamp_cache.dart';
 import 'frosted_patch_cache.dart';
 import 'mask_history.dart';
 
 export '../../usecases/load_photo.dart' show LoadFailure;
 export '../../usecases/save_redacted_photo.dart' show SaveOutcome;
 
-/// 編集画面で1枚の写真を扱う。読み込み・検出した枠・隠す範囲と元に戻す・保存と共有。
+/// 写真を選んで顔に重ねた結果。
+enum StampPhotoOutcome { applied, cancelled, unreadable }
+
+/// 編集画面で1枚の写真を扱う。読み込み・検出した枠・隠す範囲と元に戻す・顔の置き換え・保存と共有。
 /// 手順は [LoadPhoto] と [SaveRedactedPhoto] に任せ、画面は状態を描いて結果を伝えるだけ。
 class PhotoEditorViewModel extends ChangeNotifier {
   PhotoEditorViewModel({
@@ -37,9 +44,12 @@ class PhotoEditorViewModel extends ChangeNotifier {
     required this._autoHideKinds,
     this._systemSettings = const SystemSettingsService(),
     CaptureFilesService? captures,
+    StampRenderer stampRenderer = const FlutterStampRenderer(),
+    PhotoPickerService picker = const PhotoPickerService(),
     this._initialCandidates,
   }) : _captures = captures ?? CaptureFilesService(),
-       _patches = FrostedPatchCache(previewer) {
+       _patches = FrostedPatchCache(previewer),
+       _stamps = FaceStampCache(stampRenderer, picker) {
     _detection = DetectionSession(
       faceDetector: faceDetector,
       textDetector: textDetector,
@@ -66,6 +76,8 @@ class PhotoEditorViewModel extends ChangeNotifier {
     autoHideKinds: autoHideKinds,
     systemSettings: services.systemSettings,
     captures: services.captures,
+    stampRenderer: services.stamps,
+    picker: services.picker,
     initialCandidates: initialCandidates,
   );
 
@@ -78,8 +90,10 @@ class PhotoEditorViewModel extends ChangeNotifier {
   final CaptureFilesService _captures;
   final List<RegionCandidate> Function(SourcePhoto)? _initialCandidates;
   final FrostedPatchCache _patches;
+  final FaceStampCache _stamps;
   late final DetectionSession _detection;
   final _history = MaskHistory();
+  Set<RegionCandidate> _stampTargets = const {};
 
   SourcePhoto? _source;
   bool _busy = true;
@@ -103,6 +117,9 @@ class PhotoEditorViewModel extends ChangeNotifier {
 
   /// 描いて保存する隠す範囲。この順に重ねる。
   List<HideRegion> get regions => _history.regions;
+
+  /// 隠す範囲を塗った後に、顔の上へ重ねる画像。
+  List<PlacedStamp> get stamps => _history.placedStamps;
   Map<HideRegion, FrostedPatch> get patches => _patches.patches;
 
   bool get canUndo => !_busy && _history.canUndo;
@@ -205,6 +222,93 @@ class PhotoEditorViewModel extends ChangeNotifier {
     return true;
   }
 
+  // --- 顔の置き換え ---
+
+  List<RegionCandidate> get faces => [
+    for (final c in candidates)
+      if (c.kind == CandidateKind.face) c,
+  ];
+
+  bool get canStamp => canEdit && candidates.any(_isFace);
+
+  /// 置き換える顔。1つも選んでいなければ、写っているすべての顔。
+  Set<RegionCandidate> get stampTargets {
+    final faces = this.faces;
+    final chosen = _stampTargets.where(faces.contains).toSet();
+    return chosen.isEmpty ? faces.toSet() : chosen;
+  }
+
+  /// 写っているすべての顔を置き換える。
+  bool get stampsAllFaces => !_stampTargets.any(candidates.contains);
+
+  /// 置き換える顔に今重ねている画像。顔ごとに違う・重ねていないときは null。
+  FaceStamp? get targetStamp {
+    final found = {for (final face in stampTargets) _history.stamps[face]};
+    return found.length == 1 ? found.single : null;
+  }
+
+  /// 置き換える顔を、何も重ねずすりガラスだけで隠している。
+  bool get targetsFrosted => stampTargets.every(
+    (face) => selected.contains(face) && !_history.stamps.containsKey(face),
+  );
+
+  /// 画像を重ねている顔。
+  Set<RegionCandidate> get stampedFaces => _history.stamps.keys.toSet();
+
+  /// この画面で選んだ写真。新しいものが先。
+  List<FaceStamp> get photoStamps => _stamps.photos;
+
+  /// 置き換える顔を [face] だけにする。もう [face] だけなら、すべての顔に戻す。
+  bool targetFace(RegionCandidate face) {
+    if (!canStamp || !_isFace(face)) return false;
+    _stampTargets = _stampTargets.length == 1 && _stampTargets.contains(face)
+        ? const {}
+        : {face};
+    notifyListeners();
+    return true;
+  }
+
+  /// すべての顔を置き換えの対象に戻す。
+  bool targetAllFaces() {
+    if (stampsAllFaces) return false;
+    _stampTargets = const {};
+    notifyListeners();
+    return true;
+  }
+
+  /// 置き換える顔を隠して [stamp] を重ねる。null ならすりガラスだけに戻す。
+  bool stampFaces(FaceStamp? stamp) {
+    if (!canStamp || !_history.stamp(stampTargets, stamp)) return false;
+    return _changed();
+  }
+
+  /// 置き換える顔を [emoji] にする。
+  Future<bool> stampEmoji(String emoji) async {
+    if (!canStamp) return false;
+    final stamp = await _stamps.emoji(emoji);
+    if (_disposed || stamp == null) return false;
+    return stampFaces(stamp);
+  }
+
+  /// 端末の写真選択画面で選んだ写真を、置き換える顔に重ねる。
+  /// 選んでいる間に置き換えられなくなったら（保存中など）null。
+  Future<StampPhotoOutcome?> stampPhoto() async {
+    if (!canStamp || _stamps.picking) return null;
+    final (:cancelled, :stamp) = await _stamps.pickPhoto();
+    if (_disposed) return null;
+    if (stamp == null) {
+      return cancelled
+          ? StampPhotoOutcome.cancelled
+          : StampPhotoOutcome.unreadable;
+    }
+    if (stampFaces(stamp)) return StampPhotoOutcome.applied;
+    // 置き換えられなくても、選んだ写真は一覧に増えたので描き直す
+    notifyListeners();
+    return null;
+  }
+
+  static bool _isFace(RegionCandidate c) => c.kind == CandidateKind.face;
+
   bool undo() => !_busy && _history.undo() && _changed();
   bool redo() => !_busy && _history.redo() && _changed();
 
@@ -224,7 +328,11 @@ class PhotoEditorViewModel extends ChangeNotifier {
     if (!canSave || source == null) return null;
     _busy = true;
     notifyListeners();
-    final (:outcome, :jpeg) = await _savePhoto(source, List.of(regions));
+    final (:outcome, :jpeg) = await _savePhoto(
+      source,
+      List.of(regions),
+      stamps: List.of(stamps),
+    );
     if (_disposed) return null;
     _busy = false;
     if (jpeg != null) _savedJpeg = jpeg;
@@ -256,6 +364,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
     _patches
       ..removeListener(notifyListeners)
       ..dispose();
+    _stamps.dispose();
     // 撮影した写真は一時ファイル。端末に残すのは隠した写真だけにするため消す
     unawaited(_captures.delete(photo));
     super.dispose();

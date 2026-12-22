@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/photo/face_stamp.dart';
 import '../../../core/photo/frosted_preview.dart';
 import '../../../core/photo/hide_region.dart';
 import '../../../ui/glass_photo_chrome.dart';
@@ -13,11 +14,15 @@ class SelectionPainter extends CustomPainter {
     required this.imageWidth,
     required this.imageHeight,
     this.patches = const {},
+    this.stamps = const [],
     LiveStroke? live,
   }) : _live = live,
        super(repaint: live);
   final List<HideRegion> regions;
   final Map<HideRegion, FrostedPatch> patches;
+
+  /// 隠した顔の上に重ねる画像。消しゴムの影響を受けず、保存と同じくいちばん上に描く。
+  final List<PlacedStamp> stamps;
   final int imageWidth;
   final int imageHeight;
   final LiveStroke? _live;
@@ -76,6 +81,15 @@ class SelectionPainter extends CustomPainter {
       _stroke(canvas, live.points, live.radius, live.reveal);
     }
     canvas.restore();
+    for (final placed in stamps) {
+      final stamp = placed.stamp.image;
+      canvas.drawImageRect(
+        stamp,
+        Rect.fromLTWH(0, 0, stamp.width.toDouble(), stamp.height.toDouble()),
+        placed.rect,
+        image,
+      );
+    }
     canvas.restore();
   }
 
@@ -107,5 +121,6 @@ class SelectionPainter extends CustomPainter {
       oldDelegate.imageWidth != imageWidth ||
       oldDelegate.imageHeight != imageHeight ||
       oldDelegate.regions != regions ||
-      oldDelegate.patches != patches;
+      oldDelegate.patches != patches ||
+      oldDelegate.stamps != stamps;
 }

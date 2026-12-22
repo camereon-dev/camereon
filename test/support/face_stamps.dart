@@ -16,3 +16,22 @@ FaceStamp testStamp({int side = 2, String? emoji, int red = 255}) {
     emoji: emoji,
   );
 }
+
+/// 絵文字も写真も小さな一色の画像にする。呼ばれた回数と受け取った写真を覚える。
+class FakeStamps implements StampRenderer {
+  final emojis = <String>[];
+  final photos = <Uint8List>[];
+  bool unreadable = false;
+
+  @override
+  Future<FaceStamp> emoji(String emoji) async {
+    emojis.add(emoji);
+    return testStamp(emoji: emoji);
+  }
+
+  @override
+  Future<FaceStamp?> photo(Uint8List bytes) async {
+    photos.add(bytes);
+    return unreadable ? null : testStamp(red: 10);
+  }
+}

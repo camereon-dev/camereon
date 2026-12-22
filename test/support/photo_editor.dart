@@ -18,8 +18,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:camereon/services/app_services.dart';
+import 'package:camereon/services/photo_picker_service.dart';
 
 import 'app_scope.dart';
+import 'face_stamps.dart';
+import 'fake_services.dart';
 
 class NoRegions implements RegionDetector {
   @override
@@ -151,6 +154,8 @@ AppServices editorServices(
   PhotoFaceDetector? faces,
   PhotoSharer? sharer,
   RegionDetector? addresses,
+  StampRenderer? stamps,
+  PhotoPickerService? picker,
 }) => AppServices(
   processor: processor,
   saver: saver ?? FakeSaver(),
@@ -158,6 +163,8 @@ AppServices editorServices(
   sharer: sharer ?? FakeSharer(),
   textDetector: (_) => addresses ?? NoRegions(),
   previewer: FrostedPreviewer.none,
+  stamps: stamps ?? FakeStamps(),
+  picker: picker ?? FakePicker(),
 );
 
 Future<void> open(

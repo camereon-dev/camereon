@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/detection/region_detector.dart';
+import '../../../core/photo/face_stamp.dart';
 import '../../../core/photo/frosted_preview.dart';
 import '../../../core/photo/hide_region.dart';
 import '../../../core/photo/photo_images.dart';
@@ -31,6 +32,9 @@ class EditorCanvas extends StatefulWidget {
     required this.source,
     required this.regions,
     required this.patches,
+    this.stamps = const [],
+    this.stamped = const {},
+    this.focused = const {},
     required this.candidates,
     required this.selected,
     required this.scanning,
@@ -46,6 +50,13 @@ class EditorCanvas extends StatefulWidget {
   final SourcePhoto source;
   final List<HideRegion> regions;
   final Map<HideRegion, FrostedPatch> patches;
+
+  /// 隠した顔の上に重ねる画像と、画像を重ねた枠。
+  final List<PlacedStamp> stamps;
+  final Set<RegionCandidate> stamped;
+
+  /// 顔の置き換えで対象として選んでいる枠。
+  final Set<RegionCandidate> focused;
   final List<RegionCandidate> candidates;
   final Set<RegionCandidate> selected;
   final bool scanning;
@@ -295,6 +306,7 @@ class _EditorCanvasState extends State<EditorCanvas> {
                           painter: SelectionPainter(
                             regions: List.unmodifiable(widget.regions),
                             patches: Map.unmodifiable(widget.patches),
+                            stamps: widget.stamps,
                             imageWidth: source.width,
                             imageHeight: source.height,
                             live: _live,
@@ -308,6 +320,8 @@ class _EditorCanvasState extends State<EditorCanvas> {
                         child: CandidateOverlay(
                           candidates: widget.candidates,
                           selectedCandidates: Set.unmodifiable(widget.selected),
+                          stamped: widget.stamped,
+                          focused: widget.focused,
                           imageWidth: source.width,
                           imageHeight: source.height,
                           onToggle: widget.enabled ? widget.onToggle : null,

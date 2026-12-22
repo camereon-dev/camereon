@@ -11,8 +11,9 @@ const _kindIcons = <CandidateKind, IconData>{
   CandidateKind.face: Icons.face_rounded,
 };
 
-/// 写真の下の操作。枠の種類ごとのチップ（まとめて隠す・表示する）、ペンと消しゴム、
-/// 取り消しとやり直し、保存か共有。コールバックが null の操作は押せない。
+/// 写真の下の操作。枠の種類ごとのチップ（まとめて隠す・表示する）と顔の置き換え、ペンと消しゴム、
+/// 取り消しとやり直し、保存か共有。[stampTray] があればチップの代わりに出す。
+/// コールバックが null の操作は押せない。
 class EditorDock extends StatelessWidget {
   const EditorDock({
     super.key,
@@ -27,6 +28,8 @@ class EditorDock extends StatelessWidget {
     required this.onRedo,
     required this.onSave,
     required this.onShare,
+    this.onOpenStamps,
+    this.stampTray,
   });
 
   final List<RegionCandidate> candidates;
@@ -43,11 +46,22 @@ class EditorDock extends StatelessWidget {
   final VoidCallback? onSave;
   final VoidCallback? onShare;
 
+  /// 顔の置き換えを開く。顔が見つかったときだけチップを出す。
+  final VoidCallback? onOpenStamps;
+
+  /// 開いている顔の置き換え。
+  final Widget? stampTray;
+
   @override
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      if (showChips && candidates.isNotEmpty) ...[
+      if (stampTray case final tray?) ...[
+        PhotoGlass(
+          child: Padding(padding: const EdgeInsets.all(4), child: tray),
+        ),
+        const SizedBox(height: 10),
+      ] else if (showChips && candidates.isNotEmpty) ...[
         PhotoGlass(
           child: Padding(
             padding: const EdgeInsets.all(4),
@@ -55,6 +69,7 @@ class EditorDock extends StatelessWidget {
               candidates: candidates,
               selected: selected,
               onToggle: onToggleKind,
+              onOpenStamps: onOpenStamps,
             ),
           ),
         ),
@@ -156,11 +171,13 @@ class _KindChips extends StatelessWidget {
     required this.candidates,
     required this.selected,
     required this.onToggle,
+    required this.onOpenStamps,
   });
 
   final List<RegionCandidate> candidates;
   final Set<RegionCandidate> selected;
   final ValueChanged<CandidateKind>? onToggle;
+  final VoidCallback? onOpenStamps;
 
   @override
   Widget build(BuildContext context) {
@@ -183,6 +200,8 @@ class _KindChips extends StatelessWidget {
               hidden: entry.value.$2,
               onToggle: onToggle,
             ),
+          if (counts.containsKey(CandidateKind.face))
+            _StampChip(onOpen: onOpenStamps),
         ],
       ),
     );
@@ -260,4 +279,41 @@ class _KindChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 顔を絵文字や写真に置き換える操作を開く。
+class _StampChip extends StatelessWidget {
+  const _StampChip({required this.onOpen});
+
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    key: const ValueKey('stamp-chip'),
+    padding: const EdgeInsets.symmetric(horizontal: 2),
+    child: Semantics(
+      button: true,
+      label: '顔を置き換える',
+      excludeSemantics: true,
+      child: InkWell(
+        onTap: onOpen,
+        borderRadius: BorderRadius.circular(24),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 40, minWidth: 56),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            color: Colors.white.withValues(alpha: .08),
+            border: Border.all(color: Colors.white.withValues(alpha: .18)),
+          ),
+          child: Icon(
+            Icons.add_reaction_outlined,
+            size: 20,
+            color: onOpen == null ? Colors.white30 : Colors.white,
+          ),
+        ),
+      ),
+    ),
+  );
 }

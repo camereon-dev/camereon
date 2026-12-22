@@ -8,6 +8,7 @@ import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/detection/address_detection_mode.dart';
 import 'package:camereon/core/detection/japanese_phone_number_detector.dart';
 import 'package:camereon/core/detection/region_detector.dart';
+import 'package:camereon/core/photo/face_stamp.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_processing_exception.dart';
@@ -15,6 +16,8 @@ import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:camereon/features/editor/photo_editor_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/face_stamps.dart';
+import '../../support/fake_services.dart';
 import '../../support/photo_editor.dart';
 
 class _Faces implements PhotoFaceDetector {
@@ -50,8 +53,12 @@ void main() {
   late FakeSaver saver;
   late FakeDetector text;
   late _Faces faces;
+  late FakeStamps stamps;
+  late FakePicker picker;
 
   setUp(() {
+    stamps = FakeStamps();
+    picker = FakePicker();
     processor = FakeProcessor(200, 100);
     saver = FakeSaver();
     text = FakeDetector()..candidates.addAll([address, optionalNumber]);
@@ -68,7 +75,14 @@ void main() {
     List<RegionCandidate> Function(SourcePhoto)? initialCandidates,
   }) {
     final viewModel = PhotoEditorViewModel.of(
-      editorServices(processor, saver: saver, faces: faces, addresses: text),
+      editorServices(
+        processor,
+        saver: saver,
+        faces: faces,
+        addresses: text,
+        stamps: stamps,
+        picker: picker,
+      ),
       photo: photo ?? XFile.fromData(processor.source.bytes),
       addressMode: AddressDetectionMode.placeNames,
       autoHideKinds: autoHide,
@@ -316,5 +330,135 @@ void main() {
     viewModel.dispose();
     await pumpEventQueue();
     expect(capture.existsSync(), isFalse);
+  });
+
+  group('face stamps', () {
+    final second = FaceCandidate(
+      'second',
+      region(const Rect.fromLTRB(150, 20, 190, 70)),
+    );
+
+    Future<PhotoEditorViewModel> withTwoFaces({
+      Set<CandidateKind> autoHide = const {CandidateKind.face},
+    }) async {
+      faces.found.add(second);
+      return detected(autoHide: autoHide);
+    }
+
+    test('絵文字を選ぶと、すべての顔を隠して上に重ねる', () async {
+      final viewModel = await withTwoFaces(autoHide: const {});
+      expect(viewModel.selected, isEmpty);
+      expect(viewModel.canStamp, isTrue);
+      expect(viewModel.stampsAllFaces, isTrue);
+      expect(await viewModel.stampEmoji('🐱'), isTrue);
+      final frames = viewModel.faces;
+      expect(viewModel.selected, containsAll(frames));
+      expect(viewModel.stamps.map((s) => s.stamp.emoji), ['🐱', '🐱']);
+      expect(viewModel.stamps.map((s) => s.rect), [
+        for (final f in frames) stampRect(f.region),
+      ]);
+      expect(viewModel.targetStamp?.emoji, '🐱');
+      expect(viewModel.edited, isTrue);
+      expect(await viewModel.stampEmoji('🐱'), isFalse, reason: '同じなら変えない');
+      expect(stamps.emojis, ['🐱'], reason: '同じ絵文字は作り直さない');
+      viewModel.undo();
+      expect(viewModel.stamps, isEmpty);
+      expect(viewModel.selected, isEmpty);
+    });
+
+    test('顔をひとつ選ぶと、その顔だけを置き換える', () async {
+      final viewModel = await withTwoFaces();
+      final [first, other] = viewModel.faces;
+      await viewModel.stampEmoji('🐱');
+      expect(viewModel.targetFace(other), isTrue);
+      expect(viewModel.stampTargets, {other});
+      expect(viewModel.stampsAllFaces, isFalse);
+      await viewModel.stampEmoji('🐶');
+      expect(
+        {for (final s in viewModel.stamps) s.rect: s.stamp.emoji},
+        {stampRect(first.region): '🐱', stampRect(other.region): '🐶'},
+      );
+      expect(viewModel.targetStamp?.emoji, '🐶');
+
+      viewModel.targetFace(other);
+      expect(viewModel.stampsAllFaces, isTrue, reason: 'もう一度で全員に戻る');
+      expect(viewModel.targetStamp, isNull, reason: '顔ごとに違う');
+      viewModel.targetFace(first);
+      expect(viewModel.targetAllFaces(), isTrue);
+      expect(viewModel.stampTargets, {first, other});
+    });
+
+    test('すりガラスに戻しても顔は隠したまま', () async {
+      final viewModel = await withTwoFaces();
+      await viewModel.stampEmoji('🐱');
+      expect(viewModel.targetsFrosted, isFalse);
+      expect(viewModel.stampFaces(null), isTrue);
+      expect(viewModel.stamps, isEmpty);
+      expect(viewModel.selected, containsAll(viewModel.faces));
+      expect(viewModel.targetsFrosted, isTrue);
+    });
+
+    test('見せた顔からは重ねた画像も外れる', () async {
+      final viewModel = await withTwoFaces();
+      final [first, _] = viewModel.faces;
+      await viewModel.stampEmoji('🐱');
+      viewModel.toggle({first});
+      expect(viewModel.selected, isNot(contains(first)));
+      expect(viewModel.stamps, hasLength(1));
+    });
+
+    test('保存すると、隠す範囲と重ねた画像を一緒に焼き込む', () async {
+      final viewModel = await withTwoFaces();
+      await viewModel.stampEmoji('😎');
+      expect(await viewModel.save(), SaveOutcome.saved);
+      expect(processor.receivedStamps, viewModel.stamps);
+      expect(processor.receivedStamps, hasLength(2));
+      expect(
+        processor.received,
+        containsAll([for (final f in viewModel.faces) f.region]),
+        reason: '重ねた画像の下でも顔は隠す',
+      );
+      expect(viewModel.saved, isTrue);
+      viewModel.stampFaces(null);
+      expect(viewModel.saved, isFalse, reason: '変えたらもう一度保存できる');
+    });
+
+    test('選んだ写真を重ね、一覧に残す', () async {
+      final viewModel = await withTwoFaces();
+      picker.result = Uint8List.fromList([7, 7, 7]);
+      expect(await viewModel.stampPhoto(), StampPhotoOutcome.applied);
+      expect(stamps.photos.single, [7, 7, 7]);
+      final photo = viewModel.photoStamps.single;
+      expect(viewModel.stamps.map((s) => s.stamp), [photo, photo]);
+      expect(viewModel.targetStamp, same(photo));
+    });
+
+    test('写真を選ばなかった・読めなかったときは何も変えない', () async {
+      final viewModel = await withTwoFaces();
+      picker.result = null;
+      expect(await viewModel.stampPhoto(), StampPhotoOutcome.cancelled);
+      picker.result = Uint8List.fromList([1]);
+      stamps.unreadable = true;
+      expect(await viewModel.stampPhoto(), StampPhotoOutcome.unreadable);
+      stamps.unreadable = false;
+      picker.fail = true;
+      expect(await viewModel.stampPhoto(), StampPhotoOutcome.unreadable);
+      expect(viewModel.stamps, isEmpty);
+      expect(viewModel.photoStamps, isEmpty);
+      expect(viewModel.edited, isFalse);
+    });
+
+    test('検出が終わるまで、また顔がなければ置き換えられない', () async {
+      final scanning = create();
+      await scanning.load();
+      expect(scanning.canStamp, isFalse);
+      expect(await scanning.stampEmoji('🐱'), isFalse);
+      expect(await scanning.stampPhoto(), isNull);
+
+      faces.found.clear();
+      final noFaces = await detected();
+      expect(noFaces.canStamp, isFalse);
+      expect(noFaces.stampFaces(null), isFalse);
+    });
   });
 }

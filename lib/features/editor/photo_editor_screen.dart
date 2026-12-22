@@ -18,6 +18,7 @@ import 'widgets/brush_loupe.dart';
 import 'widgets/editor_canvas.dart';
 import 'widgets/editor_dock.dart';
 import 'widgets/editor_status_bar.dart';
+import 'widgets/stamp_tray.dart';
 
 export 'widgets/editor_canvas.dart' show EditTool, brushScreenRadius;
 export 'widgets/eraser_icon.dart';
@@ -75,6 +76,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   EditTool _tool = EditTool.pen;
   bool _peeking = false;
   bool _allowPop = false;
+
+  /// 顔の置き換えを開いている。この間、顔をタップすると置き換える顔を選ぶ。
+  bool _stamping = false;
 
   @override
   void initState() {
@@ -140,6 +144,13 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   void _toggle(RegionCandidate frame) => _feedback(_editor.toggle({frame}));
 
   void _tapFrames(List<RegionCandidate> hits) {
+    if (_stamping) {
+      final face = hits.where((c) => c.kind == CandidateKind.face).firstOrNull;
+      if (face != null) {
+        _feedback(_editor.targetFace(face));
+        return;
+      }
+    }
     final coincident = hits
         .where((c) => c.region == hits.first.region)
         .toList();
@@ -209,6 +220,28 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     setState(() => _allowPop = true);
     await Future<void>.delayed(Duration.zero);
     if (mounted) Navigator.of(context).pop();
+  }
+
+  void _openStamps() {
+    _editor.targetAllFaces();
+    setState(() => _stamping = true);
+  }
+
+  Future<void> _stampEmoji(String emoji) async =>
+      _feedback(await _editor.stampEmoji(emoji));
+
+  Future<void> _stampPhoto() async {
+    final outcome = await _editor.stampPhoto();
+    if (!mounted) return;
+    switch (outcome) {
+      case StampPhotoOutcome.applied:
+        _feedback(true);
+      case StampPhotoOutcome.unreadable:
+        _notify('写真を読み込めませんでした');
+      case StampPhotoOutcome.cancelled:
+      case null:
+        break;
+    }
   }
 
   bool get _canSave => _editor.canSave && !_live.active;
@@ -370,6 +403,11 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
       source: source,
       regions: context.editorValue((e) => e.regions),
       patches: context.editorValue((e) => e.patches),
+      stamps: context.editorValue((e) => e.stamps),
+      stamped: context.editorValue((e) => e.stampedFaces),
+      focused: _stamping
+          ? context.editorValue((e) => e.stampTargets)
+          : const {},
       candidates: context.editorValue((e) => e.candidates),
       selected: context.editorValue((e) => e.selected),
       scanning: context.editorValue((e) => e.scanning),
@@ -441,11 +479,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
         canRedo: e.canRedo,
         canSave: e.canSave,
         canShare: e.canShare,
+        canStamp: e.canStamp,
       ),
     );
+    final tray = _stamping ? _buildStampTray(context, state.canStamp) : null;
     return ValueListenableBuilder<bool>(
       valueListenable: _live.drawing,
       builder: (_, drawing, _) => EditorDock(
+        onOpenStamps: state.canStamp ? _openStamps : null,
+        stampTray: tray,
         candidates: candidates,
         selected: selected,
         showChips: !state.scanning,
@@ -460,6 +502,33 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
         onSave: state.canSave && !drawing ? _save : null,
         onShare: state.canShare && !drawing ? _share : null,
       ),
+    );
+  }
+
+  Widget _buildStampTray(BuildContext context, bool canStamp) {
+    final state = context.editorValue(
+      (e) => (
+        photos: e.photoStamps,
+        current: e.targetStamp,
+        frosted: e.targetsFrosted,
+        allFaces: e.stampsAllFaces,
+        faceCount: e.faces.length,
+      ),
+    );
+    return StampTray(
+      photos: state.photos,
+      current: state.current,
+      frosted: state.frosted,
+      allFaces: state.allFaces,
+      faceCount: state.faceCount,
+      onClose: () => setState(() => _stamping = false),
+      onTargetAll: canStamp ? () => _feedback(_editor.targetAllFaces()) : null,
+      onFrost: canStamp ? () => _feedback(_editor.stampFaces(null)) : null,
+      onPickPhoto: canStamp ? _stampPhoto : null,
+      onStamp: canStamp
+          ? (stamp) => _feedback(_editor.stampFaces(stamp))
+          : null,
+      onEmoji: canStamp ? _stampEmoji : null,
     );
   }
 }

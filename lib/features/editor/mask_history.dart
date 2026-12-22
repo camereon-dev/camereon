@@ -1,19 +1,33 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/detection/region_detector.dart';
+import '../../core/photo/face_stamp.dart';
 import '../../core/photo/hide_region.dart';
 
 /// 適用した1つの隠す範囲。検出した枠（[candidate] がある）かペンの線。
 typedef Mask = ({RegionCandidate? candidate, HideRegion region});
 
-/// 選んだ枠とペンの線を、適用した順に持つ。
+/// 選んだ枠とペンの線を、適用した順に持つ。顔に重ねる画像も一緒に持ち、取り消せるようにする。
 @immutable
 class MaskSnapshot {
-  MaskSnapshot(Iterable<Mask> masks) : masks = List.unmodifiable(masks);
+  MaskSnapshot(
+    Iterable<Mask> masks, [
+    Map<RegionCandidate, FaceStamp> stamps = const {},
+  ]) : masks = List.unmodifiable(masks),
+       stamps = Map.unmodifiable(stamps);
 
   static final empty = MaskSnapshot(const []);
 
   final List<Mask> masks;
+
+  /// 隠した顔の上に重ねる画像。隠している枠にだけ付く。
+  final Map<RegionCandidate, FaceStamp> stamps;
+
+  /// [stamps] を描く位置。範囲を塗った後に、この順に重ねる。
+  late final List<PlacedStamp> placedStamps = List.unmodifiable([
+    for (final MapEntry(:key, :value) in stamps.entries)
+      PlacedStamp(value, stampRect(key.region)),
+  ]);
   late final Set<RegionCandidate> selected = {
     for (final mask in masks) ?mask.candidate,
   };
@@ -35,13 +49,30 @@ class MaskSnapshot {
     for (final candidate in candidates)
       if (!selected.contains(candidate))
         (candidate: candidate, region: candidate.region),
-  ]);
+  ], stamps);
 
-  MaskSnapshot show(Set<RegionCandidate> candidates) =>
-      MaskSnapshot(masks.where((mask) => !candidates.contains(mask.candidate)));
+  /// 見せる枠からは重ねた画像も外す。隠し直したときはすりガラスから始まる。
+  MaskSnapshot show(Set<RegionCandidate> candidates) => MaskSnapshot(
+    masks.where((mask) => !candidates.contains(mask.candidate)),
+    {
+      for (final MapEntry(:key, :value) in stamps.entries)
+        if (!candidates.contains(key)) key: value,
+    },
+  );
 
   MaskSnapshot add(HideRegion stroke) =>
-      MaskSnapshot([...masks, (candidate: null, region: stroke)]);
+      MaskSnapshot([...masks, (candidate: null, region: stroke)], stamps);
+
+  /// [faces] を隠し、上に [stamp] を重ねる。null ならすりガラスだけに戻す。
+  MaskSnapshot stamp(Set<RegionCandidate> faces, FaceStamp? stamp) {
+    final hidden = hide(faces);
+    return MaskSnapshot(hidden.masks, {
+      for (final MapEntry(:key, :value) in stamps.entries)
+        if (!faces.contains(key)) key: value,
+      if (stamp != null)
+        for (final face in faces) face: stamp,
+    });
+  }
 }
 
 /// 利用者の隠す範囲と、取り消し・やり直し。利用者の変更はそれぞれ1手になる。
@@ -53,6 +84,8 @@ class MaskHistory {
 
   Set<RegionCandidate> get selected => _current.selected;
   List<HideRegion> get regions => _current.regions;
+  Map<RegionCandidate, FaceStamp> get stamps => _current.stamps;
+  List<PlacedStamp> get placedStamps => _current.placedStamps;
   bool get canUndo => _undo.isNotEmpty;
   bool get canRedo => _redo.isNotEmpty;
 
@@ -98,6 +131,17 @@ class MaskHistory {
       return false;
     }
     _apply(_current.add(stroke));
+    return true;
+  }
+
+  /// [faces] を隠して [stamp] を重ねる（null ならすりガラスに戻す）。
+  /// すでにそのとおりなら取り消しの手を増やさない。変わったかを返す。
+  bool stamp(Set<RegionCandidate> faces, FaceStamp? stamp) {
+    if (faces.isEmpty ||
+        faces.every((f) => selected.contains(f) && stamps[f] == stamp)) {
+      return false;
+    }
+    _apply(_current.stamp(faces, stamp));
     return true;
   }
 

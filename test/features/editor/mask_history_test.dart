@@ -6,6 +6,8 @@ import 'package:camereon/features/editor/candidate_hits.dart';
 import 'package:camereon/features/editor/mask_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../../support/face_stamps.dart';
+
 RegionCandidate frame(CandidateKind kind, Rect r) => RegionCandidate(
   kind: kind,
   region: HideRegion.fromRect(r, imageWidth: 200, imageHeight: 100)!,
@@ -94,5 +96,65 @@ void main() {
     // Near but outside a frame, within the touch tolerance on screen.
     expect(candidatesAt(const Offset(64, 50), 1, [inner]), [inner]);
     expect(candidatesAt(const Offset(64, 50), 4, [inner]), isEmpty);
+  });
+
+  group('stamps', () {
+    final other = frame(
+      CandidateKind.face,
+      const Rect.fromLTRB(20, 40, 60, 90),
+    );
+
+    test('置き換えると顔を隠して画像を重ね、取り消しで戻せる', () {
+      final cat = testStamp(emoji: '🐱');
+      addTearDown(cat.dispose);
+      final history = MaskHistory()..reset([]);
+      expect(history.stamp({face}, cat), isTrue);
+      expect(history.selected, {face});
+      expect(history.stamps, {face: cat});
+      expect(history.stamp({face}, cat), isFalse, reason: '同じなら手を増やさない');
+      history.undo();
+      expect(history.selected, isEmpty);
+      expect(history.stamps, isEmpty);
+      history.redo();
+      expect(history.stamps, {face: cat});
+    });
+
+    test('顔ごとに違う画像を付け、すりガラスに戻せる', () {
+      final cat = testStamp(emoji: '🐱');
+      final dog = testStamp(emoji: '🐶');
+      addTearDown(cat.dispose);
+      addTearDown(dog.dispose);
+      final history = MaskHistory()..reset([face, other]);
+      history.stamp({face, other}, cat);
+      history.stamp({other}, dog);
+      expect(history.stamps, {face: cat, other: dog});
+      history.stamp({face}, null);
+      expect(history.stamps, {other: dog});
+      expect(history.selected, {face, other}, reason: 'すりガラスで隠したまま');
+    });
+
+    test('見せた顔からは画像も外れ、隠し直すとすりガラスになる', () {
+      final cat = testStamp();
+      addTearDown(cat.dispose);
+      final history = MaskHistory()..reset([face]);
+      history.stamp({face}, cat);
+      history.toggle({face});
+      expect(history.selected, isEmpty);
+      expect(history.stamps, isEmpty);
+      history.toggle({face});
+      expect(history.stamps, isEmpty);
+    });
+
+    test('線を描いても、後から見つけた枠を隠しても画像は残る', () {
+      final cat = testStamp();
+      addTearDown(cat.dispose);
+      final history = MaskHistory()..reset([]);
+      history.stamp({face}, cat);
+      history.addStroke(stroke(const Offset(150, 80)));
+      history.hideAutomatically(address);
+      expect(history.stamps, {face: cat});
+      history.undo();
+      expect(history.stamps, {face: cat});
+    });
   });
 }
