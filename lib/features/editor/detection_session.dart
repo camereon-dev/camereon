@@ -27,7 +27,7 @@ class DetectionSession extends ChangeNotifier {
     required this._faceDetector,
     required this._textDetector,
     required this.onFound,
-    this.visibleCustomWords,
+    this.onReplaced,
   });
 
   final PhotoFaceDetector _faceDetector;
@@ -35,7 +35,9 @@ class DetectionSession extends ChangeNotifier {
 
   /// 今回新しく見つけた枠を検出結果ごとにまとめて通知する。
   final ValueChanged<List<RegionCandidate>> onFound;
-  final Iterable<HideRegion> Function()? visibleCustomWords;
+  final ValueChanged<Map<RegionCandidate, RegionCandidate>>? onReplaced;
+  // 再検出で位置が揺れても、過去に見つけた位置から現在の枠を引けるようにする。
+  final Map<HideRegion, RegionCandidate> _wordFrames = {};
 
   final Map<String, RegionCandidate> _faceFrames = {};
   final List<RegionCandidate> _textFrames = [];
@@ -79,8 +81,12 @@ class DetectionSession extends ChangeNotifier {
   void seed(Iterable<RegionCandidate> initial) {
     for (final candidate in initial) {
       if (!textKinds.contains(candidate.kind)) continue;
+      if (candidate.kind == CandidateKind.customWord) {
+        _wordFrames[candidate.region] = candidate;
+      } else {
+        _seenText.putIfAbsent(candidate.kind, () => {}).add(candidate.region);
+      }
       _textFrames.add(candidate);
-      _seenText.putIfAbsent(candidate.kind, () => {}).add(candidate.region);
     }
   }
 
@@ -200,33 +206,55 @@ class DetectionSession extends ChangeNotifier {
       final result = await _textDetector.detect(photo);
       if (_disposed || epoch != _epoch) return;
       final added = <RegionCandidate>[];
-      final visible = visibleCustomWords?.call().toSet() ?? <HideRegion>{};
+      final replacements = <RegionCandidate, RegionCandidate>{};
+      final previous = _wordFrames.values.toSet();
       // 同じ位置で再検出できた枠を、別の近接した一致に割り当てない。
-      if (visible.isNotEmpty) {
-        visible.removeAll(
-          result.candidates
-              .where((c) => c.kind == CandidateKind.customWord)
-              .map((c) => c.region),
-        );
+      if (previous.isNotEmpty) {
+        for (final candidate in result.candidates) {
+          if (candidate.kind == CandidateKind.customWord) {
+            previous.remove(_wordFrames[candidate.region]);
+          }
+        }
       }
       for (final candidate in result.candidates) {
         if (!textKinds.contains(candidate.kind)) continue;
-        final seen = _seenText.putIfAbsent(candidate.kind, () => {});
         if (candidate.kind == CandidateKind.customWord) {
-          if (seen.contains(candidate.region)) continue;
-          final released = visible
-              .where((r) => _sameRegion(r, candidate.region))
+          if (_wordFrames.containsKey(candidate.region)) continue;
+          final old = previous
+              .where((c) => _sameRegion(c.region, candidate.region))
               .firstOrNull;
-          if (released != null) {
-            visible.remove(released);
+          if (old != null) {
+            previous.remove(old);
+            final bounds = old.region.toRect().expandToInclude(
+              candidate.region.toRect(),
+            );
+            final merged = RegionCandidate(
+              kind: candidate.kind,
+              region: HideRegion.fromRect(
+                bounds,
+                imageWidth: photo.width,
+                imageHeight: photo.height,
+              )!,
+            );
+            replacements[old] = merged;
+            _wordFrames[candidate.region] = merged;
             continue;
           }
-        } else if (seen.any((old) => _sameRegion(old, candidate.region))) {
-          continue;
+          _wordFrames[candidate.region] = candidate;
+        } else {
+          final seen = _seenText.putIfAbsent(candidate.kind, () => {});
+          if (seen.any((old) => _sameRegion(old, candidate.region))) continue;
+          seen.add(candidate.region);
         }
-        seen.add(candidate.region);
         _textFrames.add(candidate);
         added.add(candidate);
+      }
+      if (replacements.isNotEmpty) {
+        for (var i = 0; i < _textFrames.length; i++) {
+          _textFrames[i] = replacements[_textFrames[i]] ?? _textFrames[i];
+        }
+        _wordFrames.updateAll((_, frame) => replacements[frame] ?? frame);
+        onReplaced?.call(replacements);
       }
       if (added.isNotEmpty) onFound(added);
       _textFailed = result.partial;

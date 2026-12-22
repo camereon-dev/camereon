@@ -38,6 +38,10 @@ class StampSelection {
   bool frosted(Set<RegionCandidate> targets) =>
       targets.every(_history.isFrosted);
 
+  void replaceFrames(Map<RegionCandidate, RegionCandidate> replacements) {
+    _target = replacements[_target] ?? _target;
+  }
+
   void select(RegionCandidate? target) {
     cancel();
     if (target != null) _kind = target.kind;

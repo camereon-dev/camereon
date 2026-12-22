@@ -69,6 +69,22 @@ class MaskSnapshot {
         (candidate: candidate, region: candidate.region),
   ], stamps);
 
+  MaskSnapshot replaceFrames(
+    Map<RegionCandidate, RegionCandidate> replacements,
+  ) => MaskSnapshot(
+    [
+      for (final mask in masks)
+        if (replacements[mask.candidate] case final replacement?)
+          (candidate: replacement, region: replacement.region)
+        else
+          mask,
+    ],
+    {
+      for (final entry in stamps.entries)
+        replacements[entry.key] ?? entry.key: entry.value,
+    },
+  );
+
   /// 見せる枠からは重ねた画像も外す。隠し直したときはすりガラスから始まる。
   MaskSnapshot show(Set<RegionCandidate> candidates) => MaskSnapshot(
     masks.where((mask) => !candidates.contains(mask.candidate)),
@@ -121,13 +137,21 @@ class MaskHistory {
   /// 新しく見つけた枠を履歴のすべてで隠す。描くものが変わったかを返す。
   bool hideAutomatically(List<RegionCandidate> candidates) {
     final previous = regions;
-    _current = _current.hide(candidates);
+    _updateSnapshots((snapshot) => snapshot.hide(candidates));
+    return !listEquals(previous, regions);
+  }
+
+  /// 再検出で広がった枠にも、それぞれの手の選択状態と描画順を引き継ぐ。
+  void replaceFrames(Map<RegionCandidate, RegionCandidate> replacements) =>
+      _updateSnapshots((snapshot) => snapshot.replaceFrames(replacements));
+
+  void _updateSnapshots(MaskSnapshot Function(MaskSnapshot) change) {
+    _current = change(_current);
     for (final stack in [_undo, _redo]) {
       for (var i = 0; i < stack.length; i++) {
-        stack[i] = stack[i].hide(candidates);
+        stack[i] = change(stack[i]);
       }
     }
-    return !listEquals(previous, regions);
   }
 
   /// [frames] を隠す。すべて隠れていれば、すべて見せる。

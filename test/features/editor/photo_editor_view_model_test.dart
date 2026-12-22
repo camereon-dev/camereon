@@ -15,6 +15,11 @@ import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_processing_exception.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:camereon/features/editor/photo_editor_view_model.dart';
+import 'package:camereon/services/app_services.dart';
+import 'package:camereon/core/settings/app_settings.dart';
+import 'package:camereon/core/detection/text_recognizer.dart';
+import 'package:camereon/core/photo/analysis_pixels.dart';
+import 'package:camereon/core/photo/frosted_preview.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../support/stamp_images.dart';
@@ -25,6 +30,18 @@ class _Faces implements PhotoFaceDetector {
   final found = <FaceCandidate>[];
   @override
   Future<List<FaceCandidate>> detect(SourcePhoto source) async => found;
+}
+
+class _WordRecognizer implements TextRecognizer {
+  @override
+  Future<RecognizedText> recognize(RawPixels pixels) async => RecognizedText(
+    lines: [
+      [
+        for (var i = 0; i < 7; i++)
+          (text: 'ABCDEFG'[i], box: Rect.fromLTWH(i * 10.0, 10, 10, 16)),
+      ],
+    ],
+  );
 }
 
 class _TooLarge extends FakeProcessor {
@@ -148,10 +165,44 @@ void main() {
       await pumpEventQueue();
       expect(vm.regions, [second.region]);
       vm.undo();
-      expect(vm.regions, [first.region, second.region]);
+      expect(vm.regions, [
+        region(const Rect.fromLTRB(0, 10, 61, 30)),
+        second.region,
+      ]);
       vm.redo();
       expect(await vm.save(), SaveOutcome.saved);
       expect(processor.received, [second.region]);
+    });
+
+    test('AppServices 経由の登録語が OCR 文字枠から保存用画像の加工に届く', () async {
+      final settings = const AppSettings(addressMode: AddressDetectionMode.off)
+          .withCustomWords(['ＡＢＣ DEF', 'bcdefg']);
+      final vm = PhotoEditorViewModel.of(
+        AppServices(
+          processor: processor,
+          saver: saver,
+          faces: NoFaces(),
+          text: _WordRecognizer(),
+          previewer: FrostedPreviewer.none,
+        ),
+        photo: XFile.fromData(processor.source.bytes),
+        addressMode: settings.addressMode,
+        autoHideKinds: const {},
+        customWords: settings.customWords,
+      );
+      addTearDown(vm.dispose);
+      await vm.load();
+      final ready = Completer<void>();
+      vm.addListener(() {
+        if (vm.canEdit && !ready.isCompleted) ready.complete();
+      });
+      vm.startDetection(active: true);
+      await ready.future;
+      expect(vm.scanIncomplete, isFalse);
+      expect(vm.selected.single.kind, CandidateKind.customWord);
+      expect(await vm.save(), SaveOutcome.saved);
+      expect(processor.received, [region(const Rect.fromLTRB(0, 10, 70, 26))]);
+      expect(saver.received, same(processor.jpeg));
     });
 
     test('登録ワードは自動で隠し、設定の種類スイッチには依存しない', () async {

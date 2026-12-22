@@ -54,11 +54,11 @@ class PhotoEditorViewModel extends ChangeNotifier {
       faceDetector: faceDetector,
       textDetector: textDetector,
       onFound: _hideAutomatically,
-      visibleCustomWords: () => candidates
-          .where(
-            (c) => c.kind == CandidateKind.customWord && !selected.contains(c),
-          )
-          .map((c) => c.region),
+      onReplaced: (replacements) {
+        _history.replaceFrames(replacements);
+        _selection.replaceFrames(replacements);
+        _savedJpeg = null;
+      },
     )..addListener(_detectionChanged);
     _patches.addListener(notifyListeners);
   }
@@ -212,8 +212,9 @@ class PhotoEditorViewModel extends ChangeNotifier {
   /// 自動で隠したものは「元に戻す」の対象にしない（[MaskHistory] を参照）。
   void _hideAutomatically(List<RegionCandidate> candidates) {
     final hidden = candidates.where(_shouldHide).toList();
-    if (hidden.isNotEmpty && _history.hideAutomatically(hidden))
+    if (hidden.isNotEmpty && _history.hideAutomatically(hidden)) {
       _savedJpeg = null;
+    }
   }
 
   void _detectionChanged() {
