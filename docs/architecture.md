@@ -21,7 +21,7 @@ Model       core/                                           データと判定�
 | 層 | 置くもの | 依存してよい層 | テスト |
 |---|---|---|---|
 | View | 画面（`CameraScreen`・`LibraryScreen`・`PhotoEditorScreen`・`SettingsScreen`）と部品（`widgets/`、`ui/`） | ViewModel。`services/` からは `AppServices` だけ（ViewModel に渡すため） | Widget テスト（表示と操作だけ） |
-| ViewModel | 1画面に1つ（`CameraViewModel`・`LibraryViewModel`・`PhotoEditorViewModel`・`SettingsViewModel`）と、その部品（`DetectionSession`・`MaskHistory`・`FrostedPatchCache`・`FaceStampCache`・`LibraryThumbnail`） | UseCase・Repository・Service・Model。Widget・BuildContext・provider は使わない | 単体テスト（`test/features/`） |
+| ViewModel | 1画面に1つ（`CameraViewModel`・`LibraryViewModel`・`PhotoEditorViewModel`・`SettingsViewModel`）と、その部品（`DetectionSession`・`MaskHistory`・`FrostedPatchCache`・`StampCache`・`LibraryThumbnail`） | UseCase・Repository・Service・Model。Widget・BuildContext・provider は使わない | 単体テスト（`test/features/`） |
 | UseCase | `LoadPhoto`（読み込み）、`SaveRedactedPhoto`（隠して保存） | Model だけ（Service は `core/` のインターフェースで受け取る） | 単体テスト（`test/usecases/`） |
 | Repository | `SettingsRepository`（今の設定を持ち、変化を知らせ、保存を Service に任せる） | Service・Model | 単体テスト |
 | Service | `PlatformTextRecognizer`（OCR）、`PlatformFaceDetector`、`PlatformPhotoSaver`、`PlatformPhotoSharer`、`PhotoLibraryService`、`PhotoPickerService`、`CameraSessionService`、`DeviceRotationService`、`FileSettingsStore`、`SamplePhotoService`、`SystemSettingsService`、`AppInfoService` | Model | チャネルのモックで単体テスト（`test/services/`） |
@@ -58,7 +58,7 @@ late final _camera = CameraViewModel.of(
 
 - カメラ画面: `CameraViewModel` が、カメラの開閉（`CameraSessionService`）、左下のサムネイルと写真ライブラリの権限（`LibraryThumbnail`）、撮影・写真一覧・選択画面・サンプルの4つの入口、編集画面を開いている間のカメラの解放、アプリが裏に回ったときの処理をまとめる。
 - 写真一覧: `LibraryViewModel` がページごとの読み込みを持つ。
-- 編集画面: `PhotoEditorViewModel` が読み込み（`LoadPhoto`）・検出・編集・保存（`SaveRedactedPhoto`）・共有をまとめ、`MaskHistory`（隠す範囲と取り消し・やり直し）、`DetectionSession`（顔と文字の検出）、`FrostedPatchCache`（すりガラスの表示）、`FaceStampCache`（顔に重ねる絵文字・写真）を使う。
+- 編集画面: `PhotoEditorViewModel` が読み込み（`LoadPhoto`）・検出・編集・保存（`SaveRedactedPhoto`）・共有をまとめ、`MaskHistory`（隠す範囲と取り消し・やり直し）、`DetectionSession`（顔と文字の検出）、`FrostedPatchCache`（すりガラスの表示）、`StampCache`（顔に重ねる絵文字・写真）を使う。
 - 設定画面: `SettingsViewModel` が `SettingsRepository` を読み書きする。
 
 ## 写真の流れ
@@ -70,7 +70,7 @@ late final _camera = CameraViewModel.of(
 
 ### 顔の置き換え
 
-編集画面で、顔を絵文字や選んだ写真（`FaceStamp`）に置き換えられる。置き換えた顔も `HideRegion` で隠したままにし、画像はすべての範囲を塗った**後に上から重ねる**（表示の `SelectionPainter` も保存の `paintStamps` も同じ順）。画像に透明な部分があっても、見えるのはすりガラスで元の顔ではない。選んだ写真は丸く切り抜いた画素だけを使うので、その写真のメタデータは残らない。
+編集画面で、顔を絵文字や選んだ写真（`StampImage`）に置き換えられる。置き換えた顔も `HideRegion` で隠したままにし、画像はすべての範囲を塗った**後に上から重ねる**（表示の `SelectionPainter` も保存の `paintStamps` も同じ順）。画像に透明な部分があっても、見えるのはすりガラスで元の顔ではない。選んだ写真は丸く切り抜いた画素だけを使うので、その写真のメタデータは残らない。
 
 ## 既知の改善点
 

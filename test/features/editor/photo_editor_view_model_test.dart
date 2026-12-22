@@ -8,7 +8,7 @@ import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/detection/address_detection_mode.dart';
 import 'package:camereon/core/detection/japanese_phone_number_detector.dart';
 import 'package:camereon/core/detection/region_detector.dart';
-import 'package:camereon/core/photo/face_stamp.dart';
+import 'package:camereon/core/photo/stamp_image.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_processing_exception.dart';
@@ -16,7 +16,7 @@ import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:camereon/features/editor/photo_editor_view_model.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../support/face_stamps.dart';
+import '../../support/stamp_images.dart';
 import '../../support/fake_services.dart';
 import '../../support/photo_editor.dart';
 

@@ -9,8 +9,8 @@ import 'hide_region.dart';
 ///
 /// [rgba] は保存用の画素（アルファを掛けていない RGBA、[side]×[side]）、
 /// [image] は同じ画素の表示用。透明な部分には下に塗ったすりガラスが見える。
-class FaceStamp {
-  FaceStamp({
+class StampImage {
+  StampImage({
     required this.image,
     required this.rgba,
     required this.side,
@@ -31,7 +31,7 @@ class FaceStamp {
 @immutable
 class PlacedStamp {
   PlacedStamp(this.stamp, this.region) : rect = stampRect(region);
-  final FaceStamp stamp;
+  final StampImage stamp;
   final HideRegion region;
   final ui.Rect rect;
 }
@@ -60,9 +60,9 @@ ui.Rect stampRect(HideRegion face, {double scale = 1.1}) {
 /// 顔に重ねる画像を作る。画面の描画と同じ仕組みで画素にする。
 abstract interface class StampRenderer {
   /// 絵文字を、正方形の真ん中に収めた画像にする。
-  Future<FaceStamp> emoji(String emoji);
+  Future<StampImage> emoji(String emoji);
 
   /// 写真の中央を丸く切り抜く。読めない画像なら null。
   /// 画素だけを使うので、写真の位置情報などのメタデータは残らない。
-  Future<FaceStamp?> photo(Uint8List bytes);
+  Future<StampImage?> photo(Uint8List bytes);
 }

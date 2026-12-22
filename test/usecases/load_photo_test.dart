@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:camereon/core/photo/face_stamp.dart';
+import 'package:camereon/core/photo/stamp_image.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_processing_exception.dart';

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/photo/face_stamp.dart';
+import '../../../core/photo/stamp_image.dart';
 import '../../../ui/glass_photo_chrome.dart';
 
 /// 顔に重ねられる絵文字。
@@ -28,10 +28,10 @@ class StampTray extends StatelessWidget {
   });
 
   /// この画面で選んだ写真。
-  final List<FaceStamp> photos;
+  final List<StampImage> photos;
 
   /// 選んでいる顔に今重ねている画像（顔ごとに違えば null）。
-  final FaceStamp? current;
+  final StampImage? current;
 
   /// 選んでいる顔を、すりガラスだけで隠している。
   final bool frosted;
@@ -41,7 +41,7 @@ class StampTray extends StatelessWidget {
   final VoidCallback? onTargetAll;
   final VoidCallback? onFrost;
   final VoidCallback? onPickPhoto;
-  final ValueChanged<FaceStamp>? onStamp;
+  final ValueChanged<StampImage>? onStamp;
   final ValueChanged<String>? onEmoji;
 
   @override

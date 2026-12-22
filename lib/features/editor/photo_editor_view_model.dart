@@ -6,8 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../core/analysis/face_detection.dart';
 import '../../core/detection/japanese_phone_number_detector.dart';
 import '../../core/detection/region_detector.dart';
-import '../../core/photo/face_stamp.dart';
-import '../../core/photo/flutter_stamp_renderer.dart';
+import '../../core/photo/stamp_image.dart';
 import '../../core/photo/frosted_preview.dart';
 import '../../core/photo/hide_region.dart';
 import '../../core/photo/photo_images.dart';
@@ -20,7 +19,7 @@ import '../../services/system_settings_service.dart';
 import '../../usecases/load_photo.dart';
 import '../../usecases/save_redacted_photo.dart';
 import 'detection_session.dart';
-import 'face_stamp_cache.dart';
+import 'stamp_cache.dart';
 import 'frosted_patch_cache.dart';
 import 'mask_history.dart';
 import 'stamp_selection.dart';
@@ -45,12 +44,12 @@ class PhotoEditorViewModel extends ChangeNotifier {
     required this._autoHideKinds,
     this._systemSettings = const SystemSettingsService(),
     CaptureFilesService? captures,
-    StampRenderer stampRenderer = const FlutterStampRenderer(),
-    PhotoPickerService picker = const PhotoPickerService(),
+    required StampRenderer stampRenderer,
+    required PhotoPickerService picker,
     this._initialCandidates,
   }) : _captures = captures ?? CaptureFilesService(),
        _patches = FrostedPatchCache(previewer),
-       _stamps = FaceStampCache(stampRenderer, picker) {
+       _stamps = StampCache(stampRenderer, picker) {
     _detection = DetectionSession(
       faceDetector: faceDetector,
       textDetector: textDetector,
@@ -91,7 +90,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
   final CaptureFilesService _captures;
   final List<RegionCandidate> Function(SourcePhoto)? _initialCandidates;
   final FrostedPatchCache _patches;
-  final FaceStampCache _stamps;
+  final StampCache _stamps;
   late final DetectionSession _detection;
   final _history = MaskHistory();
   late final _selection = StampSelection(_history);
@@ -244,14 +243,14 @@ class PhotoEditorViewModel extends ChangeNotifier {
 
   Set<RegionCandidate> get stampTargets => _selection.targets(faces);
   bool get stampsAllFaces => _selection.all;
-  FaceStamp? get targetStamp => _selection.current(stampTargets);
+  StampImage? get targetStamp => _selection.current(stampTargets);
   bool get targetsFrosted => _selection.frosted(stampTargets);
 
   /// 画像を重ねている顔。
   Set<RegionCandidate> get stampedFaces => _history.stamps.keys.toSet();
 
   /// この画面で選んだ写真。新しいものが先。
-  List<FaceStamp> get photoStamps => _stamps.photos;
+  List<StampImage> get photoStamps => _stamps.photos;
 
   /// 置き換える顔を [face] だけにする。もう [face] だけなら、すべての顔に戻す。
   bool targetFace(RegionCandidate face) {
@@ -270,7 +269,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
   }
 
   /// 置き換える顔を隠して [stamp] を重ねる。null ならすりガラスだけに戻す。
-  bool stampFaces(FaceStamp? stamp) {
+  bool stampFaces(StampImage? stamp) {
     if (!canStamp) return false;
     final pending = _selection.pending;
     _selection.cancel();

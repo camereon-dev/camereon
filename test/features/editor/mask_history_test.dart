@@ -6,7 +6,7 @@ import 'package:camereon/features/editor/candidate_hits.dart';
 import 'package:camereon/features/editor/mask_history.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../../support/face_stamps.dart';
+import '../../support/stamp_images.dart';
 
 RegionCandidate frame(CandidateKind kind, Rect r) => RegionCandidate(
   kind: kind,

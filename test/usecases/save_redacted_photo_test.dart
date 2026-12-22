@@ -1,12 +1,12 @@
 import 'dart:ui';
 
-import 'package:camereon/core/photo/face_stamp.dart';
+import 'package:camereon/core/photo/stamp_image.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:camereon/usecases/save_redacted_photo.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import '../support/face_stamps.dart';
+import '../support/stamp_images.dart';
 import '../support/photo_editor.dart';
 
 class _ThrowingSaver implements PhotoSaver {

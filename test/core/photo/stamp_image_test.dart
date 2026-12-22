@@ -1,7 +1,7 @@
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:camereon/core/photo/face_stamp.dart';
+import 'package:camereon/core/photo/stamp_image.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/image_photo_processor.dart';
 import 'package:camereon/core/photo/photo_images.dart';
@@ -11,7 +11,7 @@ import 'package:camereon/core/photo/src/stamp_fill.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
-import '../../support/face_stamps.dart';
+import '../../support/stamp_images.dart';
 
 /// 一色の [side]×[side] の画像。
 Uint8List solid(int side, int r, int g, int b, int a) => Uint8List.fromList([

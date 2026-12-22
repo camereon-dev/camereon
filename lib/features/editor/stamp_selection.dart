@@ -1,5 +1,5 @@
 import '../../core/detection/region_detector.dart';
-import '../../core/photo/face_stamp.dart';
+import '../../core/photo/stamp_image.dart';
 import 'mask_history.dart';
 
 /// 置き換える対象と準備中の操作。編集履歴とは独立して切り替える。
@@ -19,7 +19,7 @@ class StampSelection {
     return faces.toSet();
   }
 
-  FaceStamp? current(Set<RegionCandidate> targets) {
+  StampImage? current(Set<RegionCandidate> targets) {
     final values = {for (final c in targets) _history.stamps[c]};
     return values.length == 1 ? values.single : null;
   }

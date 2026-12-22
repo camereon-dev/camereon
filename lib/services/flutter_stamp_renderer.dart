@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 
-import 'face_stamp.dart';
+import '../core/photo/stamp_image.dart';
 
 /// 端末の絵文字フォントと画像デコーダーで、顔に重ねる画像を作る。
 final class FlutterStampRenderer implements StampRenderer {
@@ -22,7 +22,7 @@ final class FlutterStampRenderer implements StampRenderer {
   final int maxInputBytes;
 
   @override
-  Future<FaceStamp> emoji(String emoji) async {
+  Future<StampImage> emoji(String emoji) async {
     // 字形の位置と大きさはフォントの行の高さで変わるので、一度描いて実際に色の付いた
     // 範囲を測り、正方形の真ん中にそろえて描き直す
     final room = emojiSide * 3 ~/ 2;
@@ -59,7 +59,7 @@ final class FlutterStampRenderer implements StampRenderer {
           Paint()..filterQuality = FilterQuality.medium,
         );
       });
-      return FaceStamp(
+      return StampImage(
         image: stamp.image,
         rgba: stamp.rgba,
         side: stamp.side,
@@ -71,7 +71,7 @@ final class FlutterStampRenderer implements StampRenderer {
   }
 
   /// 色の付いた画素を囲む範囲。何も描かれていなければ null。
-  static Rect? _inkBounds(FaceStamp stamp) {
+  static Rect? _inkBounds(StampImage stamp) {
     final side = stamp.side;
     var left = side, top = side, right = -1, bottom = -1;
     for (var y = 0; y < side; y++) {
@@ -93,7 +93,7 @@ final class FlutterStampRenderer implements StampRenderer {
   }
 
   @override
-  Future<FaceStamp?> photo(Uint8List bytes) async {
+  Future<StampImage?> photo(Uint8List bytes) async {
     if (bytes.isEmpty || bytes.length > maxInputBytes) return null;
     ui.Codec? codec;
     try {
@@ -140,7 +140,7 @@ final class FlutterStampRenderer implements StampRenderer {
     }
   }
 
-  Future<FaceStamp> _record(
+  Future<StampImage> _record(
     int side,
     void Function(Canvas canvas, double side) draw,
   ) async {
@@ -158,7 +158,7 @@ final class FlutterStampRenderer implements StampRenderer {
         format: ui.ImageByteFormat.rawStraightRgba,
       );
       if (data == null) throw StateError('stamp pixels');
-      return FaceStamp(
+      return StampImage(
         image: image,
         rgba: data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
         side: side,

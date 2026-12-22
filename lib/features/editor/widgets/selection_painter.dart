@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/photo/face_stamp.dart';
+import '../../../core/photo/stamp_image.dart';
 import '../../../core/photo/frosted_preview.dart';
 import '../../../core/photo/hide_region.dart';
 import '../../../ui/glass_photo_chrome.dart';

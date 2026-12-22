@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../core/detection/region_detector.dart';
-import '../../core/photo/face_stamp.dart';
+import '../../core/photo/stamp_image.dart';
 import '../../core/photo/hide_region.dart';
 
 /// 適用した1つの隠す範囲。検出した枠（[candidate] がある）かペンの線。
@@ -12,7 +12,7 @@ typedef Mask = ({RegionCandidate? candidate, HideRegion region});
 class MaskSnapshot {
   MaskSnapshot(
     Iterable<Mask> masks, [
-    Map<RegionCandidate, FaceStamp> stamps = const {},
+    Map<RegionCandidate, StampImage> stamps = const {},
   ]) : masks = List.unmodifiable(masks),
        stamps = Map.unmodifiable(stamps);
 
@@ -21,7 +21,7 @@ class MaskSnapshot {
   final List<Mask> masks;
 
   /// 隠した顔の上に重ねる画像。隠している枠にだけ付く。
-  final Map<RegionCandidate, FaceStamp> stamps;
+  final Map<RegionCandidate, StampImage> stamps;
 
   /// [stamps] を描く位置。範囲を塗った後に、この順に重ねる。
   late final List<PlacedStamp> placedStamps = List.unmodifiable([
@@ -64,7 +64,7 @@ class MaskSnapshot {
       MaskSnapshot([...masks, (candidate: null, region: stroke)], stamps);
 
   /// [faces] を隠し、上に [stamp] を重ねる。null ならすりガラスだけに戻す。
-  MaskSnapshot stamp(Set<RegionCandidate> faces, FaceStamp? stamp) {
+  MaskSnapshot stamp(Set<RegionCandidate> faces, StampImage? stamp) {
     // すりガラスに戻した後も、それ以前の消しゴムで穴が開かないようにする。
     final hidden = show(faces).hide(faces);
     return MaskSnapshot(hidden.masks, {
@@ -85,7 +85,7 @@ class MaskHistory {
 
   Set<RegionCandidate> get selected => _current.selected;
   List<HideRegion> get regions => _current.regions;
-  Map<RegionCandidate, FaceStamp> get stamps => _current.stamps;
+  Map<RegionCandidate, StampImage> get stamps => _current.stamps;
   List<PlacedStamp> get placedStamps => _current.placedStamps;
   bool get canUndo => _undo.isNotEmpty;
   bool get canRedo => _redo.isNotEmpty;
@@ -137,7 +137,7 @@ class MaskHistory {
 
   /// [faces] を隠して [stamp] を重ねる（null ならすりガラスに戻す）。
   /// すでにそのとおりなら取り消しの手を増やさない。変わったかを返す。
-  bool stamp(Set<RegionCandidate> faces, FaceStamp? stamp) {
+  bool stamp(Set<RegionCandidate> faces, StampImage? stamp) {
     if (faces.isEmpty ||
         faces.every((f) => selected.contains(f) && stamps[f] == stamp)) {
       return false;

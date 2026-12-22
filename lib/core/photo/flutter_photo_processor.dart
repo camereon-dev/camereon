@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
-import 'face_stamp.dart';
+import 'stamp_image.dart';
 import 'hide_region.dart';
 import 'image_photo_processor.dart';
 import 'photo_images.dart';

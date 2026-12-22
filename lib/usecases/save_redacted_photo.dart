@@ -1,4 +1,4 @@
-import '../core/photo/face_stamp.dart';
+import '../core/photo/stamp_image.dart';
 import '../core/photo/hide_region.dart';
 import '../core/photo/photo_images.dart';
 import '../core/photo/photo_processor.dart';

@@ -1,7 +1,7 @@
 import 'dart:isolate';
 import 'dart:typed_data';
 
-import 'face_stamp.dart';
+import 'stamp_image.dart';
 import 'hide_region.dart';
 import 'photo_images.dart';
 import 'photo_processing_exception.dart';

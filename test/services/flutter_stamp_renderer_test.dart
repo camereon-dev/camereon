@@ -1,11 +1,11 @@
 import 'dart:typed_data';
 
-import 'package:camereon/core/photo/face_stamp.dart';
-import 'package:camereon/core/photo/flutter_stamp_renderer.dart';
+import 'package:camereon/core/photo/stamp_image.dart';
+import 'package:camereon/services/flutter_stamp_renderer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 
-int alphaAt(FaceStamp stamp, int x, int y) =>
+int alphaAt(StampImage stamp, int x, int y) =>
     stamp.rgba[(y * stamp.side + x) * 4 + 3];
 
 void main() {

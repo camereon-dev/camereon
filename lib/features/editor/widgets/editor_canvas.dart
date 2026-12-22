@@ -5,7 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/detection/region_detector.dart';
-import '../../../core/photo/face_stamp.dart';
+import '../../../core/photo/stamp_image.dart';
 import '../../../core/photo/frosted_preview.dart';
 import '../../../core/photo/hide_region.dart';
 import '../../../core/photo/photo_images.dart';

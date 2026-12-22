@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/detection/region_detector.dart';
-import 'package:camereon/core/photo/face_stamp.dart';
+import 'package:camereon/core/photo/stamp_image.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_processor.dart';
@@ -21,7 +21,7 @@ import 'package:camereon/services/app_services.dart';
 import 'package:camereon/services/photo_picker_service.dart';
 
 import 'app_scope.dart';
-import 'face_stamps.dart';
+import 'stamp_images.dart';
 import 'fake_services.dart';
 
 class NoRegions implements RegionDetector {
