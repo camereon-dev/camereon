@@ -23,6 +23,7 @@ import 'detection_session.dart';
 import 'face_stamp_cache.dart';
 import 'frosted_patch_cache.dart';
 import 'mask_history.dart';
+import 'stamp_selection.dart';
 
 export '../../usecases/load_photo.dart' show LoadFailure;
 export '../../usecases/save_redacted_photo.dart' show SaveOutcome;
@@ -93,7 +94,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
   final FaceStampCache _stamps;
   late final DetectionSession _detection;
   final _history = MaskHistory();
-  Set<RegionCandidate> _stampTargets = const {};
+  late final _selection = StampSelection(_history);
 
   SourcePhoto? _source;
   bool _busy = true;
@@ -137,8 +138,8 @@ class PhotoEditorViewModel extends ChangeNotifier {
   bool get canEdit => !_busy && _source != null && !scanning;
 
   bool get saved => _savedJpeg != null;
-  bool get canSave => canEdit && !saved;
-  bool get canShare => saved && !_busy && !scanning;
+  bool get canSave => canEdit && !saved && !_selection.pending;
+  bool get canShare => saved && canEdit && !_selection.pending;
 
   // --- 読み込みと検出 ---
 
@@ -179,11 +180,21 @@ class PhotoEditorViewModel extends ChangeNotifier {
   void retry() {
     final source = _source;
     if (_busy || source == null) return;
+    cancelStamp();
     _detection.retry(source);
   }
 
   /// 編集画面を閉じる前に検出を止める。
-  void close() => _detection.cancel();
+  void close() {
+    _selection.cancel();
+    _detection.cancel();
+  }
+
+  void cancelStamp() {
+    if (!_selection.pending) return;
+    _selection.cancel();
+    notifyListeners();
+  }
 
   bool _shouldHide(RegionCandidate candidate) =>
       _autoHideKinds.contains(candidate.kind) &&
@@ -231,26 +242,10 @@ class PhotoEditorViewModel extends ChangeNotifier {
 
   bool get canStamp => canEdit && candidates.any(_isFace);
 
-  /// 置き換える顔。1つも選んでいなければ、写っているすべての顔。
-  Set<RegionCandidate> get stampTargets {
-    final faces = this.faces;
-    final chosen = _stampTargets.where(faces.contains).toSet();
-    return chosen.isEmpty ? faces.toSet() : chosen;
-  }
-
-  /// 写っているすべての顔を置き換える。
-  bool get stampsAllFaces => !_stampTargets.any(candidates.contains);
-
-  /// 置き換える顔に今重ねている画像。顔ごとに違う・重ねていないときは null。
-  FaceStamp? get targetStamp {
-    final found = {for (final face in stampTargets) _history.stamps[face]};
-    return found.length == 1 ? found.single : null;
-  }
-
-  /// 置き換える顔を、何も重ねずすりガラスだけで隠している。
-  bool get targetsFrosted => stampTargets.every(
-    (face) => selected.contains(face) && !_history.stamps.containsKey(face),
-  );
+  Set<RegionCandidate> get stampTargets => _selection.targets(faces);
+  bool get stampsAllFaces => _selection.all;
+  FaceStamp? get targetStamp => _selection.current(stampTargets);
+  bool get targetsFrosted => _selection.frosted(stampTargets);
 
   /// 画像を重ねている顔。
   Set<RegionCandidate> get stampedFaces => _history.stamps.keys.toSet();
@@ -260,10 +255,8 @@ class PhotoEditorViewModel extends ChangeNotifier {
 
   /// 置き換える顔を [face] だけにする。もう [face] だけなら、すべての顔に戻す。
   bool targetFace(RegionCandidate face) {
-    if (!canStamp || !_isFace(face)) return false;
-    _stampTargets = _stampTargets.length == 1 && _stampTargets.contains(face)
-        ? const {}
-        : {face};
+    if (!canStamp || !faces.contains(face)) return false;
+    _selection.select(face);
     notifyListeners();
     return true;
   }
@@ -271,22 +264,32 @@ class PhotoEditorViewModel extends ChangeNotifier {
   /// すべての顔を置き換えの対象に戻す。
   bool targetAllFaces() {
     if (stampsAllFaces) return false;
-    _stampTargets = const {};
+    _selection.select(null);
     notifyListeners();
     return true;
   }
 
   /// 置き換える顔を隠して [stamp] を重ねる。null ならすりガラスだけに戻す。
   bool stampFaces(FaceStamp? stamp) {
-    if (!canStamp || !_history.stamp(stampTargets, stamp)) return false;
+    if (!canStamp) return false;
+    final pending = _selection.pending;
+    _selection.cancel();
+    if (!_history.stamp(stampTargets, stamp)) {
+      if (pending) notifyListeners();
+      return false;
+    }
     return _changed();
   }
 
   /// 置き換える顔を [emoji] にする。
   Future<bool> stampEmoji(String emoji) async {
     if (!canStamp) return false;
+    final request = _selection.begin();
+    notifyListeners();
     final stamp = await _stamps.emoji(emoji);
-    if (_disposed || stamp == null) return false;
+    if (_disposed || !_selection.finish(request)) return false;
+    notifyListeners();
+    if (stamp == null) return false;
     return stampFaces(stamp);
   }
 
@@ -294,16 +297,19 @@ class PhotoEditorViewModel extends ChangeNotifier {
   /// 選んでいる間に置き換えられなくなったら（保存中など）null。
   Future<StampPhotoOutcome?> stampPhoto() async {
     if (!canStamp || _stamps.picking) return null;
+    final request = _selection.begin();
+    notifyListeners();
     final (:cancelled, :stamp) = await _stamps.pickPhoto();
     if (_disposed) return null;
+    final latest = _selection.finish(request);
+    notifyListeners();
+    if (!latest) return null;
     if (stamp == null) {
       return cancelled
           ? StampPhotoOutcome.cancelled
           : StampPhotoOutcome.unreadable;
     }
     if (stampFaces(stamp)) return StampPhotoOutcome.applied;
-    // 置き換えられなくても、選んだ写真は一覧に増えたので描き直す
-    notifyListeners();
     return null;
   }
 
@@ -313,6 +319,7 @@ class PhotoEditorViewModel extends ChangeNotifier {
   bool redo() => !_busy && _history.redo() && _changed();
 
   bool _changed() {
+    _selection.cancel();
     _savedJpeg = null;
     _patches.update(regions);
     notifyListeners();

@@ -416,7 +416,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
       tool: _tool,
       live: _live,
       onTapFrames: _tapFrames,
-      onToggle: _toggle,
+      onToggle: (frame) => _tapFrames([frame]),
       onStroke: (stroke) => _feedback(_editor.addStroke(stroke)),
     );
   }
@@ -521,7 +521,10 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
       frosted: state.frosted,
       allFaces: state.allFaces,
       faceCount: state.faceCount,
-      onClose: () => setState(() => _stamping = false),
+      onClose: () {
+        _editor.cancelStamp();
+        setState(() => _stamping = false);
+      },
       onTargetAll: canStamp ? () => _feedback(_editor.targetAllFaces()) : null,
       onFrost: canStamp ? () => _feedback(_editor.stampFaces(null)) : null,
       onPickPhoto: canStamp ? _stampPhoto : null,

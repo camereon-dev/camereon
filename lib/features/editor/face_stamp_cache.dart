@@ -26,7 +26,7 @@ class FaceStampCache {
 
   /// [emoji] の画像。作れなかったときは null。
   Future<FaceStamp?> emoji(String emoji) async {
-    final pending = _emoji[emoji] ??= _renderer.emoji(emoji);
+    final pending = _emoji[emoji] ??= Future.sync(() => _renderer.emoji(emoji));
     try {
       final stamp = await pending;
       return _disposed ? null : stamp;

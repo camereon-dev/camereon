@@ -345,6 +345,37 @@ void main() {
       return detected(autoHide: autoHide);
     }
 
+    test('前の絵文字の準備中に対象を変えても、別の顔に重ねない', () async {
+      final viewModel = await withTwoFaces();
+      viewModel.targetFace(viewModel.faces.first);
+      final pending = viewModel.stampEmoji('🐱');
+      viewModel.targetFace(viewModel.faces.last);
+      expect(await pending, isFalse);
+      expect(viewModel.stamps, isEmpty);
+    });
+
+    test('画像の準備中は保存できず、すりガラスを選び直すと古い要求は無効になる', () async {
+      final viewModel = await withTwoFaces();
+      final pending = viewModel.stampEmoji('🐱');
+      expect(viewModel.canSave, isFalse);
+      viewModel.stampFaces(null);
+      expect(await pending, isFalse);
+      expect(viewModel.stamps, isEmpty);
+      expect(viewModel.canSave, isTrue);
+    });
+
+    test('写真を選ぶ間に別の絵文字を選んだら、最後の指定だけを反映する', () async {
+      final viewModel = await withTwoFaces();
+      picker.result = Uint8List.fromList([1, 2, 3]);
+      final pending = viewModel.stampPhoto();
+      expect(await viewModel.stampEmoji('😎'), isTrue);
+      expect(await pending, isNull);
+      expect(viewModel.targetStamp?.emoji, '😎');
+      expect(viewModel.photoStamps, hasLength(1));
+      viewModel.undo();
+      expect(viewModel.stamps, isEmpty);
+    });
+
     test('絵文字を選ぶと、すべての顔を隠して上に重ねる', () async {
       final viewModel = await withTwoFaces(autoHide: const {});
       expect(viewModel.selected, isEmpty);
