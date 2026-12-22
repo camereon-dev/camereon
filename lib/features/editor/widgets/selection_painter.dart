@@ -1,24 +1,29 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/photo/stamp_image.dart';
 import '../../../core/photo/frosted_preview.dart';
 import '../../../core/photo/hide_region.dart';
 import '../../../ui/glass_photo_chrome.dart';
 import '../live_stroke.dart';
 
-/// Hidden areas, in order: the frosted texture once ready, an opaque cover
-/// until then, so the original never shows through while patches are being
-/// prepared. Eraser strokes cut through everything painted before them.
+/// 隠す範囲を順に描く。すりガラスができるまでは不透明な色で覆い、準備中に元の写真を
+/// 見せない。消しゴムの線は、それより前に描いたものをすべて切り抜く。
 class SelectionPainter extends CustomPainter {
   SelectionPainter({
-    required this.regions,
+    required List<HideRegion> regions,
     required this.imageWidth,
     required this.imageHeight,
     this.patches = const {},
+    this.stamps = const [],
     LiveStroke? live,
-  }) : _live = live,
+  }) : regions = protectedRegions(regions, stamps),
+       _live = live,
        super(repaint: live);
   final List<HideRegion> regions;
   final Map<HideRegion, FrostedPatch> patches;
+
+  /// 隠した枠の上に重ねる画像。消しゴムの影響を受けず、保存と同じくいちばん上に描く。
+  final List<PlacedStamp> stamps;
   final int imageWidth;
   final int imageHeight;
   final LiveStroke? _live;
@@ -37,10 +42,10 @@ class SelectionPainter extends CustomPainter {
       imageWidth.toDouble(),
       imageHeight.toDouble(),
     );
-    // Erasers clear this layer only, showing the photo underneath.
+    // 消しゴムはこのレイヤーだけを消し、下の写真を見せる
     canvas.saveLayer(bounds, Paint());
     final image = Paint()..filterQuality = FilterQuality.low;
-    // About 1.5 logical pixels: the frost blends in, the rim shows the edge.
+    // 約1.5論理ピクセルの縁。すりガラスはなじませ、縁で範囲の境目を見せる
     final rim = 1.5 * imageWidth / size.width;
     for (final region in regions) {
       if (region.reveal || region.shape == HideShape.stroke) {
@@ -74,14 +79,33 @@ class SelectionPainter extends CustomPainter {
       if (!live.reveal) {
         _stroke(canvas, live.points, live.radius + rim, false, _rim);
       }
+      canvas.save();
+      if (live.reveal) {
+        // 指を離す前も、置き換え中の部分は元に戻さない。
+        for (final s in stamps) {
+          final outside = s.region.toPath()
+            ..addRect(bounds)
+            ..fillType = PathFillType.evenOdd;
+          canvas.clipPath(outside, doAntiAlias: false);
+        }
+      }
       _stroke(canvas, live.points, live.radius, live.reveal);
+      canvas.restore();
     }
     canvas.restore();
+    for (final placed in stamps) {
+      final stamp = placed.stamp.image;
+      canvas.drawImageRect(
+        stamp,
+        Rect.fromLTWH(0, 0, stamp.width.toDouble(), stamp.height.toDouble()),
+        placed.rect,
+        image,
+      );
+    }
     canvas.restore();
   }
 
-  /// Pen: opaque cover (the frosted texture is drawn over it when ready).
-  /// Eraser: clears what is below in the layer.
+  /// ペンは不透明に覆う（すりガラスができたら上に描く）。消しゴムはレイヤーの下を消す。
   void _stroke(
     Canvas canvas,
     List<Offset> points,
@@ -109,5 +133,6 @@ class SelectionPainter extends CustomPainter {
       oldDelegate.imageWidth != imageWidth ||
       oldDelegate.imageHeight != imageHeight ||
       oldDelegate.regions != regions ||
-      oldDelegate.patches != patches;
+      oldDelegate.patches != patches ||
+      oldDelegate.stamps != stamps;
 }

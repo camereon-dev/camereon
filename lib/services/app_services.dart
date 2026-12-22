@@ -3,6 +3,7 @@ import '../core/detection/address_detection_mode.dart';
 import '../core/detection/japanese_address_detector.dart';
 import '../core/detection/region_detector.dart';
 import '../core/detection/text_recognizer.dart';
+import '../core/photo/stamp_image.dart';
 import '../core/photo/flutter_photo_processor.dart';
 import '../core/photo/frosted_preview.dart';
 import '../core/photo/photo_processor.dart';
@@ -14,6 +15,7 @@ import 'camera_service.dart';
 import 'capture_files_service.dart';
 import 'device_rotation_service.dart';
 import 'face_detector.dart';
+import 'flutter_stamp_renderer.dart';
 import 'photo_library_service.dart';
 import 'photo_picker_service.dart';
 import 'photo_saver.dart';
@@ -40,6 +42,7 @@ class AppServices {
     this._textDetector,
     PhotoProcessor? processor,
     FrostedPreviewer Function()? previewer,
+    StampRenderer? stamps,
     SystemSettingsService? systemSettings,
     AppInfoService? appInfo,
   }) : camera = camera ?? CameraSessionService.new,
@@ -54,6 +57,7 @@ class AppServices {
        text = text ?? PlatformTextRecognizer(),
        processor = processor ?? FlutterPhotoProcessor(),
        previewer = previewer ?? FrostedPreviewer.new,
+       stamps = stamps ?? const FlutterStampRenderer(),
        systemSettings = systemSettings ?? const SystemSettingsService(),
        appInfo = appInfo ?? const AppInfoService();
 
@@ -77,7 +81,7 @@ class AppServices {
   final PhotoSharer sharer;
   final PhotoFaceDetector faces;
 
-  /// 住所と電話番号を探すための、端末内で動く OCR。
+  /// 住所・番号・メールアドレスを探すための、端末内で動く OCR。
   final TextRecognizer text;
   final RegionDetector Function(AddressDetectionMode mode)? _textDetector;
 
@@ -86,10 +90,13 @@ class AppServices {
 
   /// 写真ごとに新しいすりガラスのプレビューを作る。それぞれがその写真の画素を持つ。
   final FrostedPreviewer Function() previewer;
+
+  /// 枠に重ねる絵文字や写真を画像にする。
+  final StampRenderer stamps;
   final SystemSettingsService systemSettings;
   final AppInfoService appInfo;
 
-  /// [text] を使って、1枚の写真から住所と電話番号を探す。
+  /// [text] を使って、1枚の写真から住所・番号・メールアドレスを探す。
   RegionDetector textDetector(AddressDetectionMode mode) =>
       _textDetector?.call(mode) ??
       JapaneseAddressDetector(recognizer: text, addressMode: mode);

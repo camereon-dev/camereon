@@ -2,15 +2,15 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
+import 'stamp_image.dart';
 import 'hide_region.dart';
 import 'image_photo_processor.dart';
 import 'photo_images.dart';
 import 'photo_processing_exception.dart';
 import 'photo_processor.dart';
 
-/// Preview/analysis and editing use the same platform decoder, including EXIF
-/// orientation and device JPEG variants. Only decoded pixels enter the editor;
-/// export still uses the isolated, metadata-free redaction worker.
+/// 表示・解析・編集で、EXIF の向きや端末ごとの JPEG の違いも含めて同じ端末のデコーダーを使う。
+/// 編集画面に入るのはデコードした画素だけで、書き出しは別スレッドのメタデータのない処理で行う。
 final class FlutterPhotoProcessor implements PhotoProcessor {
   FlutterPhotoProcessor({
     this.maxPixels = 25000000,
@@ -49,8 +49,7 @@ final class FlutterPhotoProcessor implements PhotoProcessor {
           PhotoProcessingFailure.imageTooLarge,
         );
       }
-      // Already a plain PNG (screenshots, photos the iOS side normalized):
-      // nothing to rotate or strip, so skip decoding and re-encoding it.
+      // メタデータのない PNG（スクリーンショット、iOS 側で正規化した写真）は回転も除去も要らないので作り直さない
       if (isPlainPng(bytes)) {
         return SourcePhoto(
           bytes: bytes.asUnmodifiableView(),
@@ -96,20 +95,21 @@ final class FlutterPhotoProcessor implements PhotoProcessor {
   }
 
   @override
-  Future<RedactedJpeg> redact(SourcePhoto photo, List<HideRegion> regions) =>
-      _exporter.redact(photo, regions);
+  Future<RedactedJpeg> redact(
+    SourcePhoto photo,
+    List<HideRegion> regions, {
+    List<PlacedStamp> stamps = const [],
+  }) => _exporter.redact(photo, regions, stamps: stamps);
 }
 
-/// PNG chunks that carry pixels or only affect how they decode the same way
-/// everywhere. Anything else (text, time, EXIF/orientation, gamma, animation)
-/// means the PNG is re-encoded.
+/// 画素を持つか、どこでも同じようにデコードされる PNG のチャンク。ほか（文字・時刻・
+/// EXIF や向き・ガンマ・アニメーション）があれば作り直す。
 const _plainPngChunks = {
   'IHDR', 'PLTE', 'tRNS', 'IDAT', 'IEND', 'sRGB', 'pHYs', 'sBIT', 'bKGD', //
 };
 
-/// Whether [bytes] is a well-formed single-image PNG with no metadata: only
-/// [_plainPngChunks], or an sRGB colour profile. Such a PNG already meets
-/// [SourcePhoto]'s contract and can be used as is.
+/// [bytes] が [_plainPngChunks] と sRGB の色プロファイルだけの、メタデータのない1枚の PNG か。
+/// そうなら [SourcePhoto] の条件を満たしているので、そのまま使える。
 @visibleForTesting
 bool isPlainPng(Uint8List bytes) {
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -136,8 +136,7 @@ bool isPlainPng(Uint8List bytes) {
   return false;
 }
 
-/// An embedded profile named as sRGB (as the iOS normalizer writes) decodes
-/// the same with or without colour management.
+/// sRGB と名付けた埋め込みプロファイル（iOS の正規化が書く）は、色管理の有無で見た目が変わらない。
 bool _isSrgbProfile(Uint8List bytes, int start, int length) {
   final name = <int>[];
   for (var i = start; i < start + length && i < start + 80; i++) {

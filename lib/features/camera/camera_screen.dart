@@ -126,18 +126,23 @@ class _CameraScreenState extends State<CameraScreen>
         child: _rotatingButton(_buildSettingsButton),
       ),
     );
-    final controls = Row(
-      children: [
-        Expanded(child: Center(child: _rotatingButton(_buildLibraryButton))),
-        Builder(
-          builder: (context) => ShutterButton(
-            onPressed: context.cameraValue((c) => c.canTakePicture)
-                ? _takePicture
-                : null,
+    final controls = LayoutBuilder(
+      builder: (context, layout) => Flex(
+        direction: layout.maxHeight > layout.maxWidth
+            ? Axis.vertical
+            : Axis.horizontal,
+        children: [
+          Expanded(child: Center(child: _rotatingButton(_buildLibraryButton))),
+          Builder(
+            builder: (context) => ShutterButton(
+              onPressed: context.cameraValue((c) => c.canTakePicture)
+                  ? _takePicture
+                  : null,
+            ),
           ),
-        ),
-        Expanded(child: Center(child: _rotatingButton(_buildSwitchButton))),
-      ],
+          Expanded(child: Center(child: _rotatingButton(_buildSwitchButton))),
+        ],
+      ),
     );
     return ChangeNotifierProvider.value(
       value: _camera,
@@ -208,7 +213,7 @@ class _CameraScreenState extends State<CameraScreen>
       RoundButton(
         label: '設定',
         icon: Icons.settings_outlined,
-        size: 44,
+        size: 48,
         turns: turns,
         onPressed: context.cameraValue((c) => c.busy) ? null : _openSettings,
       );

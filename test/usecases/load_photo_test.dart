@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:camereon/core/photo/stamp_image.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_processing_exception.dart';
@@ -17,8 +18,11 @@ class _Processor implements PhotoProcessor {
   }
 
   @override
-  Future<RedactedJpeg> redact(SourcePhoto photo, List<HideRegion> regions) =>
-      throw UnimplementedError();
+  Future<RedactedJpeg> redact(
+    SourcePhoto photo,
+    List<HideRegion> regions, {
+    List<PlacedStamp> stamps = const [],
+  }) => throw UnimplementedError();
 }
 
 void main() {

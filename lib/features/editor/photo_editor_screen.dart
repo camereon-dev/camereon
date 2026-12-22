@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -16,8 +15,11 @@ import 'live_stroke.dart';
 import 'photo_editor_view_model.dart';
 import 'widgets/brush_loupe.dart';
 import 'widgets/editor_canvas.dart';
+import 'widgets/editor_dialogs.dart';
 import 'widgets/editor_dock.dart';
+import 'widgets/editor_layout.dart';
 import 'widgets/editor_status_bar.dart';
+import 'widgets/stamp_tray.dart';
 
 export 'widgets/editor_canvas.dart' show EditTool, brushScreenRadius;
 export 'widgets/eraser_icon.dart';
@@ -77,6 +79,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
   bool _peeking = false;
   bool _allowPop = false;
 
+  /// 置き換え一覧の表示中は、枠をタップしても隠した内容を表示しない。
+  bool _stamping = false;
+
   @override
   void initState() {
     super.initState();
@@ -92,6 +97,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_peeking && state != AppLifecycleState.resumed) {
+      setState(() => _peeking = false);
+    }
     switch (state) {
       // 通知を引き出しただけ（inactive）では止めない。裏に回ったときだけ止める
       case AppLifecycleState.hidden:
@@ -138,72 +146,28 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (changed) unawaited(HapticFeedback.selectionClick());
   }
 
-  void _toggle(RegionCandidate frame) => _feedback(_editor.toggle({frame}));
-
-  void _tapFrames(List<RegionCandidate> hits) {
+  Future<void> _tapFrames(List<RegionCandidate> hits) async {
     final coincident = hits
         .where((c) => c.region == hits.first.region)
         .toList();
-    if (coincident.length == 1) {
-      _toggle(hits.first);
-      return;
-    }
-    // 同じ位置に重なった枠も1つずつ選べるよう、そのときだけ一覧を出す
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: PhotoGlass(
-            radius: 28,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final c in coincident)
-                  ListTile(
-                    title: Text(
-                      '${c.kind.label}を${_editor.selected.contains(c) ? '表示する' : '隠す'}',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    trailing: Icon(
-                      _editor.selected.contains(c)
-                          ? Icons.check_circle_rounded
-                          : Icons.circle_outlined,
-                      color: glassMint,
-                    ),
-                    onTap: () {
-                      _toggle(c);
-                      Navigator.pop(context);
-                    },
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final chosen = coincident.length == 1
+        ? hits.first
+        : await chooseFrame(
+            context,
+            coincident,
+            selected: _editor.selected,
+            stamping: _stamping,
+          );
+    if (chosen == null || !mounted) return;
+    _feedback(
+      _stamping ? _editor.targetFrame(chosen) : _editor.toggle({chosen}),
     );
   }
 
   Future<void> _retake() async {
     if (_editor.busy) return;
     if (_editor.edited && !_editor.saved) {
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('編集を破棄しますか？'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('編集を続ける'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('破棄する'),
-            ),
-          ],
-        ),
-      );
+      final discard = await confirmDiscard(context);
       if (discard != true || !mounted) return;
     }
     _editor.close();
@@ -212,31 +176,38 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (mounted) Navigator.of(context).pop();
   }
 
+  void _openStamps() {
+    setState(() => _stamping = true);
+  }
+
+  Future<void> _stampEmoji(String emoji) async =>
+      _feedback(await _editor.stampEmoji(emoji));
+
+  Future<void> _stampPhoto() async {
+    final outcome = await _editor.stampPhoto();
+    if (!mounted) return;
+    switch (outcome) {
+      case StampPhotoOutcome.applied:
+        _feedback(true);
+      case StampPhotoOutcome.unreadable:
+        _notify('写真を読み込めませんでした');
+      case StampPhotoOutcome.cancelled:
+      case null:
+        break;
+    }
+  }
+
   bool get _canSave => _editor.canSave && !_live.active;
   bool get _canShare => _editor.canShare && !_live.active;
 
   Future<void> _save() async {
     if (!_canSave) return;
-    if (_editor.scanIncomplete) {
-      // 検出に失敗しても保存はできるが、うっかり保存しないよう確かめる
+    if (_editor.needsSaveConfirmation) {
+      // 検出の失敗や件数上限による隠し忘れを防ぐ
       final retryAvailable = _editor.canRetry;
-      final choice = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('一部を検出できませんでした'),
-          content: const Text('隠し忘れがないか確認してから保存してください。'),
-          actions: [
-            TextButton(
-              onPressed: () =>
-                  Navigator.pop(context, retryAvailable ? false : null),
-              child: Text(retryAvailable ? 'もう一度検出' : '編集に戻る'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('このまま保存'),
-            ),
-          ],
-        ),
+      final choice = await confirmPartialSave(
+        context,
+        retryAvailable: retryAvailable,
       );
       if (!mounted) return;
       if (choice == false) _retry();
@@ -283,7 +254,12 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
             action: action,
             // 保存ボタンを隠さないよう、下の操作バーより上に浮かせる
             behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 168),
+            margin: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              MediaQuery.sizeOf(context).height < 480 ? 80 : 160,
+            ),
           ),
         );
 
@@ -314,38 +290,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
                 final source = context.editorValue((e) => e.source);
                 return source == null
                     ? const SizedBox.shrink()
-                    : _Backdrop(source: source);
+                    : EditorBackdrop(source: source);
               },
             ),
-            SafeArea(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Builder(builder: _buildCanvas),
-                  Positioned(
-                    top: 16,
-                    left: 16,
-                    child: Builder(builder: _buildRetake),
-                  ),
-                  Positioned(
-                    top: 16,
-                    right: 16,
-                    child: Builder(builder: _buildStatus),
-                  ),
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 16,
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 420),
-                        child: Builder(builder: _buildDock),
-                      ),
-                    ),
-                  ),
-                  BrushLoupe(live: _live),
-                ],
-              ),
+            EditorLayout(
+              retake: Builder(builder: _buildRetake),
+              status: Builder(builder: _buildStatus),
+              canvas: Builder(builder: _buildCanvas),
+              loupe: BrushLoupe(live: _live),
+              dock: Builder(builder: _buildDock),
             ),
           ],
         ),
@@ -357,7 +310,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     final source = context.editorValue((e) => e.source);
     if (source == null) {
       final error = context.editorValue((e) => e.loadError);
-      return _Loading(
+      return EditorLoading(
         error: switch (error) {
           LoadFailure.tooLarge => '写真のサイズが対応上限を超えています',
           LoadFailure.unreadable => '写真を読み込めませんでした',
@@ -371,6 +324,11 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
       source: source,
       regions: context.editorValue((e) => e.regions),
       patches: context.editorValue((e) => e.patches),
+      stamps: context.editorValue((e) => e.stamps),
+      stamped: context.editorValue((e) => e.stampedFrames),
+      focused: _stamping
+          ? context.editorValue((e) => e.stampTargets)
+          : const {},
       candidates: context.editorValue((e) => e.candidates),
       selected: context.editorValue((e) => e.selected),
       scanning: context.editorValue((e) => e.scanning),
@@ -379,7 +337,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
       tool: _tool,
       live: _live,
       onTapFrames: _tapFrames,
-      onToggle: _toggle,
+      onToggle: (frame) => _tapFrames([frame]),
       onStroke: (stroke) => _feedback(_editor.addStroke(stroke)),
     );
   }
@@ -442,11 +400,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
         canRedo: e.canRedo,
         canSave: e.canSave,
         canShare: e.canShare,
+        canStamp: e.canStamp,
       ),
     );
+    final tray = _stamping ? _buildStampTray(context, state.canStamp) : null;
     return ValueListenableBuilder<bool>(
       valueListenable: _live.drawing,
       builder: (_, drawing, _) => EditorDock(
+        onOpenStamps: state.canStamp ? _openStamps : null,
+        stampTray: tray,
         candidates: candidates,
         selected: selected,
         showChips: !state.scanning,
@@ -463,90 +425,43 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
       ),
     );
   }
+
+  Widget _buildStampTray(BuildContext context, bool canStamp) {
+    final state = context.editorValue(
+      (e) => (
+        photos: e.photoStamps,
+        current: e.targetStamp,
+        frosted: e.targetsFrosted,
+        wholeGroup: e.stampsWholeGroup,
+        count: e.stampGroup.length,
+        kind: e.stampGroup.firstOrNull?.kind,
+      ),
+    );
+    final kind = state.kind;
+    if (kind == null) return const SizedBox.shrink();
+    return StampTray(
+      photos: state.photos,
+      current: state.current,
+      frosted: state.frosted,
+      wholeGroup: state.wholeGroup,
+      count: state.count,
+      kind: kind,
+      onClose: () {
+        _editor.cancelStamp();
+        setState(() => _stamping = false);
+      },
+      onTargetAll: canStamp ? () => _feedback(_editor.targetGroup()) : null,
+      onFrost: canStamp ? () => _feedback(_editor.applyStamp(null)) : null,
+      onPickPhoto: canStamp ? _stampPhoto : null,
+      onStamp: canStamp
+          ? (stamp) => _feedback(_editor.applyStamp(stamp))
+          : null,
+      onEmoji: canStamp ? _stampEmoji : null,
+    );
+  }
 }
 
 extension on BuildContext {
   T editorValue<T>(T Function(PhotoEditorViewModel) selectValue) =>
       select(selectValue);
-}
-
-/// いちばん後ろに敷く、強くぼかして暗くした写真。
-class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.source});
-
-  final SourcePhoto source;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: RepaintBoundary(
-      child: Opacity(
-        opacity: .22,
-        child: ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 44, sigmaY: 44),
-          // 強くぼかすので、小さくデコードしても見た目は変わらない
-          child: Image.memory(
-            source.bytes,
-            fit: BoxFit.cover,
-            cacheWidth: 512,
-            excludeFromSemantics: true,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// 読み込み中はぼかした [placeholder] の上にスピナー、失敗したら理由と再試行ボタンを出す。
-class _Loading extends StatelessWidget {
-  const _Loading({
-    required this.error,
-    required this.placeholder,
-    required this.onRetry,
-  });
-
-  final String? error;
-  final Uint8List? placeholder;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final error = this.error;
-    final placeholder = this.placeholder;
-    return Center(
-      child: error != null
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(error, style: const TextStyle(color: Colors.white70)),
-                const SizedBox(height: 12),
-                TextButton(onPressed: onRetry, child: const Text('再試行')),
-              ],
-            )
-          : Stack(
-              alignment: Alignment.center,
-              children: [
-                if (placeholder != null)
-                  Positioned.fill(
-                    child: ImageFiltered(
-                      imageFilter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                      child: Image.memory(
-                        placeholder,
-                        fit: BoxFit.contain,
-                        gaplessPlayback: true,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                  ),
-                const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 1.5,
-                    color: glassMint,
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
 }

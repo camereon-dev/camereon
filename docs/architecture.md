@@ -21,11 +21,11 @@ Model       core/                                           データと判定�
 | 層 | 置くもの | 依存してよい層 | テスト |
 |---|---|---|---|
 | View | 画面（`CameraScreen`・`LibraryScreen`・`PhotoEditorScreen`・`SettingsScreen`）と部品（`widgets/`、`ui/`） | ViewModel。`services/` からは `AppServices` だけ（ViewModel に渡すため） | Widget テスト（表示と操作だけ） |
-| ViewModel | 1画面に1つ（`CameraViewModel`・`LibraryViewModel`・`PhotoEditorViewModel`・`SettingsViewModel`）と、その部品（`DetectionSession`・`MaskHistory`・`FrostedPatchCache`・`LibraryThumbnail`） | UseCase・Repository・Service・Model。Widget・BuildContext・provider は使わない | 単体テスト（`test/features/`） |
+| ViewModel | 1画面に1つ（`CameraViewModel`・`LibraryViewModel`・`PhotoEditorViewModel`・`SettingsViewModel`）と、その部品（`DetectionSession`・`MaskHistory`・`FrostedPatchCache`・`StampCache`・`StampSelection`・`LibraryThumbnail`） | UseCase・Repository・Service・Model。Widget・BuildContext・provider は使わない | 単体テスト（`test/features/`） |
 | UseCase | `LoadPhoto`（読み込み）、`SaveRedactedPhoto`（隠して保存） | Model だけ（Service は `core/` のインターフェースで受け取る） | 単体テスト（`test/usecases/`） |
 | Repository | `SettingsRepository`（今の設定を持ち、変化を知らせ、保存を Service に任せる） | Service・Model | 単体テスト |
-| Service | `PlatformTextRecognizer`（OCR）、`PlatformFaceDetector`、`PlatformPhotoSaver`、`PlatformPhotoSharer`、`PhotoLibraryService`、`PhotoPickerService`、`CameraSessionService`、`DeviceRotationService`、`FileSettingsStore`、`SamplePhotoService`、`SystemSettingsService`、`AppInfoService` | Model | チャネルのモックで単体テスト（`test/services/`） |
-| Model | `SourcePhoto`・`HideRegion`・`AppSettings` などのデータ、住所・番号・顔の範囲の判定、検出器や保存のインターフェース | なし（Flutter の基本ライブラリと、`image` などの純粋な Dart パッケージは使う） | 単体テスト（`test/core/`） |
+| Service | `PlatformTextRecognizer`（OCR）、`PlatformFaceDetector`、`PlatformPhotoSaver`、`PlatformPhotoSharer`、`PhotoLibraryService`、`PhotoPickerService`、`FlutterStampRenderer`、`CameraSessionService`、`DeviceRotationService`、`FileSettingsStore`、`SamplePhotoService`、`SystemSettingsService`、`AppInfoService` | Model | チャネルのモックで単体テスト（`test/services/`） |
+| Model | `SourcePhoto`・`HideRegion`・`AppSettings` などのデータ、住所・番号・メールアドレス・顔の範囲の判定、検出器や保存のインターフェース | なし（Flutter の基本ライブラリと、`image` などの純粋な Dart パッケージは使う） | 単体テスト（`test/core/`） |
 
 UseCase は「2つ以上の Service をまたぐ手順・使い回す手順」だけに作る。1つの Service を呼ぶだけなら ViewModel から直接呼ぶ（共有は `PhotoSharer` を直接呼ぶ）。Repository は画面をまたいで共有する状態だけに作るので、今は設定だけ。
 
@@ -45,7 +45,7 @@ late final _camera = CameraViewModel.of(
 // ViewModel: .of() で必要な Service と UseCase を組み立てる（provider も BuildContext も使わない）
 ```
 
-- 画面や写真ごとに状態を持つもの（カメラ、端末の向き、すりガラスの表示）は、`AppServices` の作る関数で画面・写真ごとに作る（`camera(resolution:)`、`rotation()`、`previewer()`）。住所・番号の検出器は、設定の住所モードに合わせて `textDetector(mode)` で作る。
+- 画面や写真ごとに状態を持つもの（カメラ、端末の向き、すりガラスの表示）は、`AppServices` の作る関数で画面・写真ごとに作る（`camera(resolution:)`、`rotation()`、`previewer()`）。住所・番号・メールアドレスの検出器は、設定の住所モードに合わせて `textDetector(mode)` で作る。
 - 編集画面が使う設定（自動で隠す種類・住所モード）は、カメラ画面が開くときの値を引数で渡す。編集画面は設定に依存しない。
 - 段取りの途中で画面遷移が要るとき（撮影 → 編集画面 → カメラを開き直す）は、View が遷移の関数を ViewModel に渡す（`CameraViewModel.takePicture(EditPhoto edit)`）。
 - テストは `AppServices(...)` に偽物を入れて ViewModel を作る。Widget テストは `test/support/app_scope.dart` の `withServices` で画面を包む。
@@ -58,7 +58,7 @@ late final _camera = CameraViewModel.of(
 
 - カメラ画面: `CameraViewModel` が、カメラの開閉（`CameraSessionService`）、左下のサムネイルと写真ライブラリの権限（`LibraryThumbnail`）、撮影・写真一覧・選択画面・サンプルの4つの入口、編集画面を開いている間のカメラの解放、アプリが裏に回ったときの処理をまとめる。
 - 写真一覧: `LibraryViewModel` がページごとの読み込みを持つ。
-- 編集画面: `PhotoEditorViewModel` が読み込み（`LoadPhoto`）・検出・編集・保存（`SaveRedactedPhoto`）・共有をまとめ、`MaskHistory`（隠す範囲と取り消し・やり直し）、`DetectionSession`（顔と文字の検出）、`FrostedPatchCache`（すりガラスの表示）を使う。
+- 編集画面: `PhotoEditorViewModel` が読み込み（`LoadPhoto`）・検出・編集・保存（`SaveRedactedPhoto`）・共有をまとめ、`MaskHistory`（隠す範囲と取り消し・やり直し）、`DetectionSession`（顔と文字の検出）、`FrostedPatchCache`（すりガラスの表示）、`StampSelection`（置き換える枠と準備中の操作）、`StampCache`（枠に重ねる絵文字・写真）を使う。
 - 設定画面: `SettingsViewModel` が `SettingsRepository` を読み書きする。
 
 ## 写真の流れ
@@ -67,6 +67,18 @@ late final _camera = CameraViewModel.of(
 2. `FlutterPhotoProcessor.normalize` が向きを画素に反映し、メタデータのない PNG にする（`SourcePhoto`）。メタデータのない PNG（スクリーンショット、iOS が正規化した写真）は作り直さずそのまま使う。
 3. 長辺2560pxの RGBA を1回だけ作り（`analysisPixels`）、OCR と顔検出で共有する。両方の検出が終わったら解放する。
 4. 保存時に別スレッドで加工して JPEG にし、写真ライブラリへ新しい画像として保存する。
+
+### 隠す範囲と置き換え
+
+住所・番号・メールアドレスは、端末の OCR が返す四隅や文字の並びを元写真の座標に戻し、共通の `textRegion` で行に沿った `HideRegion` を作る。顔には輪郭や楕円を使う。斜めの隣り合う行を区別するため、`DetectionSession` での重複判定とタップ位置の判定には枠の形を使う。
+
+顔と文字のどちらも、枠ごとにすりガラス・絵文字・写真を切り替えられる。`StampSelection` が対象を1件または同じ種類の全件に絞り、選び直すと準備中の古い操作を無効にする。`FlutterStampRenderer` が絵文字や写真を画素だけの `StampImage` にする。写真は中央を丸く切り抜き、選んだ写真のメタデータは残さない。
+
+表示と保存は `protectedRegions` で隠す順序をそろえる。画像を重ねる枠は消しゴムの後で隠し、その上に画像を描く。透明な部分にもすりガラスが残る。文字の場合は行全体を隠し、重ねる画像の四隅はその帯に収める。
+
+### 画面サイズへの対応
+
+編集画面の `EditorLayout` は安全領域と操作バーを除いたスペースを写真とルーペに渡す。高さが限られるときは操作を横に並べる。撮影画面は縦横の余白に合わせてボタンを配置し、写真一覧は画面幅から列数を決める。
 
 ## 既知の改善点
 

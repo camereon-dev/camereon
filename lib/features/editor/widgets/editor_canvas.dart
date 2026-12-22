@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/detection/region_detector.dart';
+import '../../../core/photo/stamp_image.dart';
 import '../../../core/photo/frosted_preview.dart';
 import '../../../core/photo/hide_region.dart';
 import '../../../core/photo/photo_images.dart';
@@ -14,24 +15,26 @@ import '../live_stroke.dart';
 import 'candidate_overlay.dart';
 import 'selection_painter.dart';
 
-/// Longest side of the editor's decoded photo texture.
+/// 編集画面で写真をデコードするときの長辺の上限。
 const displayDecodeSide = 4096;
 
-/// Brush radius on screen, in logical pixels. Zooming in paints finer lines.
+/// 画面上のペンの半径（論理ピクセル）。拡大すると細く塗れる。
 const brushScreenRadius = 14.0;
 
-/// Pen hides, eraser shows again. Both are freehand strokes.
+/// ペンで隠し、消しゴムで元に戻す。どちらも指でなぞる。
 enum EditTool { pen, eraser }
 
-/// The photo with its masks and frames. A tap reports the frames under the
-/// finger, one finger paints with [tool], two fingers zoom and pan. Until
-/// detection finishes ([scanning]) the photo is blurred and frames hidden.
+/// 隠す範囲と枠を重ねた写真。タップで指の下の枠を知らせ、1本指で [tool] で塗り、
+/// 2本指で拡大・移動する。検出が終わるまで（[scanning]）写真はぼかし、枠も出さない。
 class EditorCanvas extends StatefulWidget {
   const EditorCanvas({
     super.key,
     required this.source,
     required this.regions,
     required this.patches,
+    this.stamps = const [],
+    this.stamped = const {},
+    this.focused = const {},
     required this.candidates,
     required this.selected,
     required this.scanning,
@@ -47,23 +50,29 @@ class EditorCanvas extends StatefulWidget {
   final SourcePhoto source;
   final List<HideRegion> regions;
   final Map<HideRegion, FrostedPatch> patches;
+
+  /// 隠した枠の上に重ねる画像と、画像を重ねた枠。
+  final List<PlacedStamp> stamps;
+  final Set<RegionCandidate> stamped;
+
+  /// 画像の置き換えで対象として選んでいる枠。
+  final Set<RegionCandidate> focused;
   final List<RegionCandidate> candidates;
   final Set<RegionCandidate> selected;
   final bool scanning;
 
-  /// Taps and strokes do nothing while false; zooming still works once
-  /// started.
+  /// false の間はタップも塗りも効かない。始めた拡大は続けられる。
   final bool enabled;
 
-  /// Shows the photo without masks or frames.
+  /// 隠す範囲も枠もない元の写真を見せる。
   final bool peeking;
   final EditTool tool;
   final LiveStroke live;
 
-  /// Frames under a tap, best match first; never called with none.
+  /// タップした位置の枠を、近い順に渡す。枠がなければ呼ばない。
   final ValueChanged<List<RegionCandidate>> onTapFrames;
 
-  /// A frame chosen through accessibility actions.
+  /// 読み上げ機能の操作で選んだ枠。
   final ValueChanged<RegionCandidate> onToggle;
   final ValueChanged<HideRegion> onStroke;
 
@@ -73,12 +82,12 @@ class EditorCanvas extends StatefulWidget {
 
 class _EditorCanvasState extends State<EditorCanvas> {
   final _transform = TransformationController();
-  // Fingers on the photo. Once two touch, nothing paints until all lift.
+  // 写真に触れている指の数。2本触れたら、すべて離すまで塗らない
   int _pointers = 0;
   Offset? _strokeStart;
   bool _multiTouch = false;
   bool _pinching = false;
-  // Pinch state: the content point under the fingers stays under them.
+  // ピンチの間、指の下にある写真の点が指についてくるようにする
   Matrix4 _pinchStart = Matrix4.identity();
   Offset _pinchFocus = Offset.zero;
   double _pinchScale = 1;
@@ -105,7 +114,7 @@ class _EditorCanvasState extends State<EditorCanvas> {
       _strokeStart = event.localPosition;
       return;
     }
-    // A second finger means zoom: the stroke so far was not meant to paint.
+    // 2本目の指は拡大の操作なので、それまでの線は塗るつもりではなかった
     _multiTouch = true;
     _clearStroke();
   }
@@ -138,7 +147,7 @@ class _EditorCanvasState extends State<EditorCanvas> {
     final content = _toContent(start);
     final radius =
         brushScreenRadius / (fit * _transform.value.getMaxScaleOnAxis());
-    // Strokes start on the photo; the margin around it is left alone.
+    // 写真の上から始めた線だけを塗り、周りの余白は無視する
     if (!photo.inflate(radius * fit).contains(content)) return;
     _live.start(
       (content - photo.topLeft) / fit,
@@ -187,7 +196,7 @@ class _EditorCanvasState extends State<EditorCanvas> {
     );
     var dx = d.localFocalPoint.dx - anchor.dx * zoom;
     var dy = d.localFocalPoint.dy - anchor.dy * zoom;
-    // Keep the zoomed content covering the view.
+    // 拡大した写真が表示範囲からずれて余白が出ないようにする
     dx = dx.clamp(_viewport.width * (1 - zoom), 0.0);
     dy = dy.clamp(_viewport.height * (1 - zoom), 0.0);
     _transform.value = Matrix4.identity()
@@ -227,22 +236,19 @@ class _EditorCanvasState extends State<EditorCanvas> {
     builder: (context, constraints) {
       final source = widget.source;
       _viewport = constraints.biggest;
-      final available = Size(
-        math.max(1, constraints.maxWidth - 24),
-        math.max(1, constraints.maxHeight - 236),
-      );
+      final available = constraints.biggest;
+      if (available.isEmpty) return const SizedBox.shrink();
       final fit = math.min(
         available.width / source.width,
         available.height / source.height,
       );
       final photo = Alignment.center.inscribe(
         Size(source.width * fit, source.height * fit),
-        Rect.fromLTWH(12, 76, available.width, available.height),
+        Offset.zero & available,
       );
       final scanning = widget.scanning;
       final image = RepaintBoundary(
-        // Decode at most 4096px on the long side: enough for 8x zoom
-        // on a phone, and a 20MP photo no longer needs an 83MB texture.
+        // 長辺 4096px までで8倍の拡大に足り、20MP の写真に 83MB のテクスチャを使わない
         child: Image.memory(
           excludeFromSemantics: scanning,
           source.bytes,
@@ -278,7 +284,7 @@ class _EditorCanvasState extends State<EditorCanvas> {
                 children: [
                   Positioned.fromRect(
                     rect: photo,
-                    // Until detection finishes the photo stays unreadable.
+                    // 検出が終わるまで写真は読めないようにぼかす
                     child: scanning
                         ? ImageFiltered(
                             imageFilter: ui.ImageFilter.blur(
@@ -298,6 +304,7 @@ class _EditorCanvasState extends State<EditorCanvas> {
                           painter: SelectionPainter(
                             regions: List.unmodifiable(widget.regions),
                             patches: Map.unmodifiable(widget.patches),
+                            stamps: widget.stamps,
                             imageWidth: source.width,
                             imageHeight: source.height,
                             live: _live,
@@ -311,6 +318,8 @@ class _EditorCanvasState extends State<EditorCanvas> {
                         child: CandidateOverlay(
                           candidates: widget.candidates,
                           selectedCandidates: Set.unmodifiable(widget.selected),
+                          stamped: widget.stamped,
+                          focused: widget.focused,
                           imageWidth: source.width,
                           imageHeight: source.height,
                           onToggle: widget.enabled ? widget.onToggle : null,

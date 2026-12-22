@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/detection/region_detector.dart';
+import 'package:camereon/core/photo/stamp_image.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_processor.dart';
@@ -17,8 +18,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:camereon/services/app_services.dart';
+import 'package:camereon/services/photo_picker_service.dart';
 
 import 'app_scope.dart';
+import 'stamp_images.dart';
+import 'fake_services.dart';
 
 class NoRegions implements RegionDetector {
   @override
@@ -49,6 +53,7 @@ class FakeProcessor implements PhotoProcessor {
   late SourcePhoto source;
   late RedactedJpeg jpeg;
   List<HideRegion>? received;
+  List<PlacedStamp>? receivedStamps;
   bool fail = false;
   bool failLoad = false;
   Completer<RedactedJpeg>? pending;
@@ -62,10 +67,12 @@ class FakeProcessor implements PhotoProcessor {
   @override
   Future<RedactedJpeg> redact(
     SourcePhoto photo,
-    List<HideRegion> regions,
-  ) async {
+    List<HideRegion> regions, {
+    List<PlacedStamp> stamps = const [],
+  }) async {
     expect(identical(photo, source), isTrue);
     received = List.of(regions);
+    receivedStamps = List.of(stamps);
     if (fail) throw StateError('processing');
     return pending == null ? jpeg : pending!.future;
   }
@@ -147,6 +154,8 @@ AppServices editorServices(
   PhotoFaceDetector? faces,
   PhotoSharer? sharer,
   RegionDetector? addresses,
+  StampRenderer? stamps,
+  PhotoPickerService? picker,
 }) => AppServices(
   processor: processor,
   saver: saver ?? FakeSaver(),
@@ -154,6 +163,8 @@ AppServices editorServices(
   sharer: sharer ?? FakeSharer(),
   textDetector: (_) => addresses ?? NoRegions(),
   previewer: FrostedPreviewer.none,
+  stamps: stamps ?? FakeStamps(),
+  picker: picker ?? FakePicker(),
 );
 
 Future<void> open(

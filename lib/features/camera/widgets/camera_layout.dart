@@ -2,10 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-/// Lays the screen out like a phone camera: the preview at full width under
-/// the top bar when it fits, otherwise as high as possible with the bars
-/// drawn translucently over its edges. The preview is never cropped, so the
-/// whole area that will be captured stays visible.
+/// 撮影範囲を切り取らず、端末の縦横に合わせて操作欄を配置する。
 class CameraLayout extends StatelessWidget {
   const CameraLayout({
     super.key,
@@ -16,9 +13,8 @@ class CameraLayout extends StatelessWidget {
   });
 
   static const topBarHeight = 64.0;
-  static const controlsHeight = 148.0;
 
-  /// Width / height of the upright preview, or null when there is none.
+  /// プレビューの幅と高さの比。起動前やエラー時は null。
   final double? previewAspectRatio;
   final Widget preview;
   final Widget topBar;
@@ -28,8 +24,30 @@ class CameraLayout extends StatelessWidget {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final size = constraints.biggest;
-      final free = math.max(0.0, size.height - topBarHeight - controlsHeight);
       final ratio = previewAspectRatio;
+      if (size.width > size.height && size.width >= 480 && size.height >= 208) {
+        return Row(
+          children: [
+            SizedBox(
+              width: 80,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: SizedBox(height: topBarHeight, child: topBar),
+              ),
+            ),
+            Expanded(
+              child: ratio == null
+                  ? preview
+                  : Center(
+                      child: AspectRatio(aspectRatio: ratio, child: preview),
+                    ),
+            ),
+            SizedBox(width: 96, child: controls),
+          ],
+        );
+      }
+      final controlsHeight = (size.height * .18).clamp(96.0, 148.0);
+      final free = math.max(0.0, size.height - topBarHeight - controlsHeight);
       final Rect area;
       if (ratio == null) {
         area = Rect.fromLTWH(0, topBarHeight, size.width, free);

@@ -1,6 +1,7 @@
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'stamp_image.dart';
 import 'hide_region.dart';
 import 'photo_images.dart';
 import 'photo_processing_exception.dart';
@@ -39,12 +40,18 @@ final class ImagePhotoProcessor implements PhotoProcessor {
   @override
   Future<RedactedJpeg> redact(
     SourcePhoto photo,
-    List<HideRegion> regions,
-  ) async {
+    List<HideRegion> regions, {
+    List<PlacedStamp> stamps = const [],
+  }) async {
     final bytes = _snapshot(photo.bytes);
-    final result = await _redact(bytes, photo.width, photo.height, [
-      for (final r in regions) pixelShape(r),
-    ], maxPixels);
+    final result = await _redact(
+      bytes,
+      photo.width,
+      photo.height,
+      [for (final r in protectedRegions(regions, stamps)) pixelShape(r)],
+      [for (final s in stamps) pixelStamp(s)],
+      maxPixels,
+    );
     return RedactedJpeg(
       bytes: result.bytes.asUnmodifiableView(),
       width: result.width,
@@ -81,6 +88,15 @@ PixelShape pixelShape(HideRegion r) => (
   reveal: r.reveal,
 );
 
+/// isolate へ送れる形に変換する。表示用の画像は送らず、画素だけを送る。
+PixelStamp pixelStamp(PlacedStamp s) => (
+  left: s.rect.left,
+  top: s.rect.top,
+  size: s.rect.width,
+  rgba: s.stamp.rgba,
+  side: s.stamp.side,
+);
+
 // 小さい送信可能な引数だけを捕捉し、processor や UI の状態を送らない。
 Future<ProcessedPixels> _normalize(Uint8List bytes, int maxPixels) =>
     _run(() => normalizePixels(bytes, maxPixels));
@@ -90,8 +106,9 @@ Future<ProcessedPixels> _redact(
   int width,
   int height,
   List<PixelShape> regions,
+  List<PixelStamp> stamps,
   int maxPixels,
-) => _run(() => redactPixels(bytes, width, height, regions, maxPixels));
+) => _run(() => redactPixels(bytes, width, height, regions, maxPixels, stamps));
 
 Future<ProcessedPixels> _run(ProcessedPixels Function() work) async {
   try {

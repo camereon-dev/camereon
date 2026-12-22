@@ -82,64 +82,68 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ],
       ),
-      body: ids.isEmpty && (loading || failed || _library.done)
-          ? Center(
-              child: loading
-                  ? const CircularProgressIndicator(strokeWidth: 2)
-                  : Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          failed ? '写真を読み込めませんでした' : '写真がありません',
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: Colors.white70,
+      body: SafeArea(
+        top: false,
+        child: ids.isEmpty && (loading || failed || _library.done)
+            ? Center(
+                child: loading
+                    ? const CircularProgressIndicator(strokeWidth: 2)
+                    : Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            failed ? '写真を読み込めませんでした' : '写真がありません',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: Colors.white70,
+                            ),
                           ),
-                        ),
-                        if (failed)
-                          TextButton(
-                            onPressed: _library.loadMore,
-                            child: const Text('再試行'),
-                          ),
-                      ],
+                          if (failed)
+                            TextButton(
+                              onPressed: _library.loadMore,
+                              child: const Text('再試行'),
+                            ),
+                        ],
+                      ),
+              )
+            : LayoutBuilder(
+                builder: (context, constraints) {
+                  final columns = (constraints.maxWidth / 90).floor().clamp(
+                    2,
+                    10,
+                  );
+                  final side = constraints.maxWidth / columns;
+                  final pixels = (side * MediaQuery.devicePixelRatioOf(context))
+                      .round()
+                      .clamp(96, 512);
+                  return GridView.builder(
+                    padding: EdgeInsets.zero,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: columns,
+                      mainAxisSpacing: 2,
+                      crossAxisSpacing: 2,
                     ),
-            )
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                const columns = 4;
-                final side = constraints.maxWidth / columns;
-                final pixels = (side * MediaQuery.devicePixelRatioOf(context))
-                    .round()
-                    .clamp(96, 512);
-                return GridView.builder(
-                  padding: EdgeInsets.only(
-                    bottom: MediaQuery.paddingOf(context).bottom,
-                  ),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: columns,
-                    mainAxisSpacing: 2,
-                    crossAxisSpacing: 2,
-                  ),
-                  itemCount: ids.length,
-                  itemBuilder: (context, index) {
-                    if (_library.needsMore(index)) {
-                      // 読み込みは通知で再構築を起こすので、build の最中には呼ばない
-                      WidgetsBinding.instance.addPostFrameCallback(
-                        (_) => _library.loadMore(),
+                    itemCount: ids.length,
+                    itemBuilder: (context, index) {
+                      if (_library.needsMore(index)) {
+                        // 読み込みは通知で再構築を起こすので、build の最中には呼ばない
+                        WidgetsBinding.instance.addPostFrameCallback(
+                          (_) => _library.loadMore(),
+                        );
+                      }
+                      final id = ids[index];
+                      return _Thumbnail(
+                        key: ValueKey(id),
+                        library: _library,
+                        id: id,
+                        pixels: pixels,
+                        label: '写真 ${index + 1}',
+                        onTap: () => _pick(id),
                       );
-                    }
-                    final id = ids[index];
-                    return _Thumbnail(
-                      key: ValueKey(id),
-                      library: _library,
-                      id: id,
-                      pixels: pixels,
-                      label: '写真 ${index + 1}',
-                      onTap: () => _pick(id),
-                    );
-                  },
-                );
-              },
-            ),
+                    },
+                  );
+                },
+              ),
+      ),
     );
   }
 }
@@ -189,16 +193,24 @@ class _ThumbnailState extends State<_Thumbnail> {
           color: const Color(0xFF1C1F22),
           child: bytes == null
               ? null
+              : bytes.isEmpty
+              ? const Icon(Icons.broken_image_outlined, color: Colors.white54)
               : Image.memory(
                   bytes,
                   fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white54,
+                  ),
                   gaplessPlayback: true,
                   excludeFromSemantics: true,
                   frameBuilder: (context, child, frame, sync) => sync
                       ? child
                       : AnimatedOpacity(
                           opacity: frame == null ? 0 : 1,
-                          duration: const Duration(milliseconds: 150),
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 150),
                           child: child,
                         ),
                 ),

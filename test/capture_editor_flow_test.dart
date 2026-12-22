@@ -53,6 +53,25 @@ void main() {
     expect(saver.received, same(processor.jpeg));
   });
 
+  testWidgets('検出が上限に達したら、保存前に隠し忘れを確認できる', (tester) async {
+    final processor = editor.FakeProcessor(200, 100);
+    await editor.open(
+      tester,
+      processor,
+      editor.FakeSaver(),
+      addresses: editor.FakeDetector()
+        ..truncated = true
+        ..candidates.add(address),
+    );
+    await editor.tapText(tester, '写真に保存');
+    expect(processor.received, isNull);
+    await editor.tapText(tester, '編集に戻る');
+    expect(processor.received, isNull);
+    await editor.tapText(tester, '写真に保存');
+    await editor.tapText(tester, 'このまま保存');
+    expect(processor.received, [address.region]);
+  });
+
   testWidgets('while detecting the photo is unreadable and cannot be saved', (
     tester,
   ) async {
