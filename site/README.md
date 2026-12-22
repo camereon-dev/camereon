@@ -24,6 +24,7 @@ GitHub API が利用できない環境では `python3 site/build.py --offline` �
 - GitHub API はデプロイ時だけ利用する。訪問者のブラウザーから GitHub API を呼ばず、JavaScript が無効でも紹介・ダウンロード・FAQ は利用できる。
 - GitHub Pages はリポジトリの **Settings → Pages → Source: GitHub Actions** を使う。
 - この workflow は Python 標準ライブラリだけで構築する。Android のビルドやエミュレーターの起動は行わない。
+- **PR web preview** の完了でも更新し、開いている PR の画面プレビューを `/pr/<番号>/` に置く（`site/web_previews.py`、[Web プレビュー](../docs/web-preview.md)）。
 
 ## 画像を入れ替える
 

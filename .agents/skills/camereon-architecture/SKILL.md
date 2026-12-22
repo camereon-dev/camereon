@@ -92,6 +92,8 @@ Model       core/                                           データと判定�
 - すべての Service は `AppServices`（`services/app_services.dart`）にまとまっている。`main()` が実機用を1回だけ作り、`AppScope`（`lib/app.dart`）が provider で全画面に配る。新しく足すものも必ずここに入れる。
 - 画面や写真ごとに状態を持つもの（`CameraSessionService`、`DeviceRotationService`、`FrostedPreviewer`）は、インスタンスではなく作る関数で持たせる（`camera(resolution:)`、`rotation()`、`previewer()`）。共有すると前の画面・写真の状態が残る。
 - UseCase や Model が使う機能（OCR・顔検出・加工・保存・共有）は、インターフェースを `core/` に置き、実装を `services/` に置く。
+- PR の Web プレビュー（`web_preview/`）は、端末の機能だけを差し替えた `AppServices` で本物の画面を動かす。MethodChannel やプラグインを使う Service を足して Web で動かないなら、`web_preview/preview_services.dart` に代わりを足す（`docs/web-preview.md`）。
+- 重い画素の処理は `Isolate.run` を直接呼ばず、`core/photo/src/background.dart` の `runInBackground` を使う。Web には isolate がないため、Web プレビューでは同じスレッドで動かす。
 - 新しいサービスの追加手順は `references/adding-a-service.md`。
 
 ## Model（core）と認識

@@ -13,11 +13,12 @@ Claude Code・Codex など、このリポジトリで作業するエージェン
 
 ```sh
 mise run check                     # format の検査・flutter analyze・flutter test（PR 前に必ず）
-dart format lib test integration_test
+dart format lib test integration_test web_preview
 flutter test test/architecture_test.dart   # 層の決まりの検査
+mise run web-preview               # 撮影・編集・設定・写真一覧を Chrome で並べて開く
 ```
 
-APK・iOS のビルドとエミュレーターでの確認は、ローカルでは行わない。PR を出すと CI が Android・iOS をビルドし、実機確認は PR に自動で付く「Android 確認用 APK」で行う。
+APK・iOS のビルドとエミュレーターでの確認は、ローカルでは行わない。PR を出すと CI が Android・iOS をビルドし、実機確認は PR に自動で付く「Android 確認用 APK」で行う。画面の見た目と操作の流れは、PR に付く「画面プレビュー（Web）」でも確かめられる（`docs/web-preview.md`）。
 
 ## コードの置き場所
 
@@ -28,13 +29,14 @@ UseCase     lib/usecases/        複数の Service をまたぐ手順（状態�
 Repository  lib/repositories/    アプリ全体で共有する状態（今は設定だけ）
 Service     lib/services/        端末・ファイル・OCR・カメラ。MethodChannel はここにしか書かない
 Model       lib/core/            データと判定ルール（住所・番号・顔）。他の層に依存しない
+Web 確認用  web_preview/         PR の Web プレビュー。端末の機能を代わりに差し替えて画面を並べる。lib/ からは使わない
 ```
 
 - `dart:io`・`package:path_provider/`・`package:camera/`・`rootBundle` は `lib/services/` で使う。A4 で移す既存箇所は `test/architecture_test.dart` に列挙している。
 - 依存は上から下へ一方向。`test/architecture_test.dart` が検査する。テストが落ちたら置き場所を見直す。
 - View は配置・ダイアログ・メッセージ・触覚フィードバック・画面遷移だけ。状態と段取りは ViewModel に置く。ViewModel は Widget・BuildContext・provider を知らない。
 - ロジックと認識は ViewModel・UseCase・Model の単体テストで確かめる。Widget テストは表示と操作だけにする。
-- 端末の機能と写真の加工は `AppServices`（`lib/services/app_services.dart`）にまとめ、`AppScope`（`lib/app.dart`）が provider で全画面に配る。新しく足すものも必ずここに入れる。
+- 端末の機能と写真の加工は `AppServices`（`lib/services/app_services.dart`）にまとめ、`AppScope`（`lib/app.dart`）が provider で全画面に配る。新しく足すものも必ずここに入れる。Web で動かないもの（MethodChannel・プラグイン）は `web_preview/preview_services.dart` に代わりを足す。
 - View は `context.read<AppServices>()` で最初に1回だけ取り出し、`XxxViewModel.of(services, ...)` に渡す。View は UseCase や個別の Service を import しない。Widget の中で `PlatformPhotoSaver()` のように実物を作らない。
 - 写真の解析は `analysisPixels(photo)` を使い、自分でデコードし直さない。
 - 名前の最後で層が分かるようにする: `〜Screen`・`〜ViewModel`・`〜Repository`・`〜Service`、UseCase は動詞（`LoadPhoto`）。`〜Controller` は使わない。

@@ -22,7 +22,7 @@ git switch -c <種類>/<内容> origin/main   # 例: feat/address-labels, fix/fa
 ## 2. 変更したら確かめる
 
 ```sh
-dart format lib test integration_test
+dart format lib test integration_test web_preview
 mise run check        # pub get・format の検査・flutter analyze・flutter test
 ```
 
@@ -120,11 +120,13 @@ PR を出すと、push のたびに次が走る。`gh pr checks <番号> --watch
 |---|---|
 | Format, analyze and widget tests | format・analyze・全テスト |
 | Build PR APK | 確認用 APK（約4分）。PR に「📱 Android 確認用 APK」のリンクが付く |
+| Build web preview | 画面を並べた Web プレビュー。PR に「🖥️ 画面プレビュー（Web）」のリンクが付き、Deploy website の反映後に開ける |
 | Build unsigned iOS release | 署名なしの iOS ビルド（Swift のコンパイル・pbxproj の登録漏れが分かる） |
 | Build Android demo APK | `android/`・依存・ビルドスクリプトを変えたときだけ |
 
 - 確認用 APK のアプリ名は「camereon PR」。ベータ版とは別アプリとして入り、どの PR のビルドでも上書き更新できる。リンクは `gh pr view <番号> --json comments --jq '.comments[].body'`。
 - 端末側（Kotlin / Swift）や画像処理を変えた PR は、何を試してほしいかを具体的に書く。実機で見た結果は PR のコメントに残す。
+- 画面の見た目・文言・操作の流れだけを変えた PR は、Web プレビューで見てほしい画面と大きさ（小さい画面・文字 200% など）を書く。iPhone しか持たないメンバーもブラウザで確かめられる。カメラ・OCR・顔検出はサンプルで代わりにしているので、それらの動きは確認用 APK で確かめる（`docs/web-preview.md`）。
 - iOS の実機確認は、Mac を持つメンバーが `docs/ios-development.md` の手順で入れて行う（TestFlight は未導入）。できなければ PR に「iOS 実機は未確認」と書く。
 
 ## 6. レビューとマージ
