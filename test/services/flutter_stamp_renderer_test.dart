@@ -50,6 +50,13 @@ void main() {
     expect(alphaAt(stamp, 47, 47), 0);
   });
 
+  test('パノラマ写真では長い辺にも上限を設ける', () async {
+    final image = img.Image(width: 960, height: 120);
+    final stamp = await renderer.photo(img.encodePng(image));
+    addTearDown(() => stamp?.dispose());
+    expect(stamp?.side, 24);
+  });
+
   test('小さな写真は引き伸ばさない', () async {
     final image = img.Image(width: 20, height: 30);
     img.fill(image, color: img.ColorRgb8(0, 200, 0));

@@ -98,12 +98,16 @@ final class FlutterStampRenderer implements StampRenderer {
     ui.Codec? codec;
     try {
       final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-      // 短い辺が photoSide になる大きさでデコードし、大きな写真を丸ごと展開しない
+      // パノラマ写真の中央を使う場合も、長辺の画素数が膨らまないようにする。
       codec = await ui.instantiateImageCodecWithSize(
         buffer,
         getTargetSize: (width, height) {
           final shorter = math.min(width, height);
-          final scale = shorter > photoSide ? photoSide / shorter : 1.0;
+          final longer = math.max(width, height);
+          final scale = math.min(
+            1.0,
+            math.min(photoSide / shorter, 4 * photoSide / longer),
+          );
           return ui.TargetImageSize(
             width: math.max(1, (width * scale).round()),
             height: math.max(1, (height * scale).round()),
