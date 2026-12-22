@@ -5,9 +5,8 @@ import '../../../core/photo/hide_region.dart';
 import '../../../ui/glass_photo_chrome.dart';
 import '../live_stroke.dart';
 
-/// Hidden areas, in order: the frosted texture once ready, an opaque cover
-/// until then, so the original never shows through while patches are being
-/// prepared. Eraser strokes cut through everything painted before them.
+/// 隠す範囲を順に描く。すりガラスができるまでは不透明な色で覆い、準備中に元の写真を
+/// 見せない。消しゴムの線は、それより前に描いたものをすべて切り抜く。
 class SelectionPainter extends CustomPainter {
   SelectionPainter({
     required this.regions,
@@ -37,10 +36,10 @@ class SelectionPainter extends CustomPainter {
       imageWidth.toDouble(),
       imageHeight.toDouble(),
     );
-    // Erasers clear this layer only, showing the photo underneath.
+    // 消しゴムはこのレイヤーだけを消し、下の写真を見せる
     canvas.saveLayer(bounds, Paint());
     final image = Paint()..filterQuality = FilterQuality.low;
-    // About 1.5 logical pixels: the frost blends in, the rim shows the edge.
+    // 約1.5論理ピクセルの縁。すりガラスはなじませ、縁で範囲の境目を見せる
     final rim = 1.5 * imageWidth / size.width;
     for (final region in regions) {
       if (region.reveal || region.shape == HideShape.stroke) {
@@ -80,8 +79,7 @@ class SelectionPainter extends CustomPainter {
     canvas.restore();
   }
 
-  /// Pen: opaque cover (the frosted texture is drawn over it when ready).
-  /// Eraser: clears what is below in the layer.
+  /// ペンは不透明に覆う（すりガラスができたら上に描く）。消しゴムはレイヤーの下を消す。
   void _stroke(
     Canvas canvas,
     List<Offset> points,

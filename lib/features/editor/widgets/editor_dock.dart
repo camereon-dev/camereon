@@ -11,9 +11,8 @@ const _kindIcons = <CandidateKind, IconData>{
   CandidateKind.face: Icons.face_rounded,
 };
 
-/// The controls under the photo: one chip per kind of frame (hide or show
-/// them all), then the pen and eraser, undo and redo, and save or share.
-/// A null callback disables its control.
+/// 写真の下の操作。枠の種類ごとのチップ（まとめて隠す・表示する）、ペンと消しゴム、
+/// 取り消しとやり直し、保存か共有。コールバックが null の操作は押せない。
 class EditorDock extends StatelessWidget {
   const EditorDock({
     super.key,
@@ -35,7 +34,7 @@ class EditorDock extends StatelessWidget {
   final bool showChips;
   final EditTool tool;
 
-  /// After saving, the primary action is sharing instead of saving.
+  /// 保存した後は、いちばん目立つ操作を保存から共有に変える。
   final bool saved;
   final ValueChanged<CandidateKind>? onToggleKind;
   final ValueChanged<EditTool>? onTool;

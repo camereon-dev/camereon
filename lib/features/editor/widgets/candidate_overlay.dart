@@ -5,9 +5,8 @@ import '../../../core/detection/region_detector.dart';
 import '../../../core/photo/hide_region.dart';
 import '../../../ui/glass_photo_chrome.dart';
 
-/// Frames are the controls. Selection is keyed by candidate, never geometry.
-/// Each frame follows the candidate's shape (oval, outline, box) and is drawn
-/// with plain strokes only, so hundreds of frames stay cheap while zooming.
+/// 検出した枠そのものが操作の対象。選択は位置ではなく候補で見分ける。
+/// 枠は候補の形（楕円・輪郭・四角）に沿い、線だけで描くので、数百あっても拡大中に重くならない。
 class CandidateOverlay extends StatelessWidget {
   const CandidateOverlay({
     super.key,
@@ -97,7 +96,7 @@ class CandidatePainter extends CustomPainter {
       ..strokeWidth = 1.6;
     for (final candidate in candidates) {
       final applied = selected.contains(candidate);
-      // Shapes are stored in image pixels; scale them into the canvas.
+      // 形は写真の画素で持っているので、表示の大きさに合わせる
       final path = candidate.region.toPath().transform(toCanvas);
       canvas.drawPath(path, shadow);
       canvas.drawPath(path, applied ? appliedFill : idleFill);

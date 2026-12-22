@@ -237,7 +237,7 @@ img.Image paintRegions(img.Image image, List<PixelShape> regions) {
     }
   }
   if (regions.isEmpty) return image;
-  // toUint8List is a view of the image's own buffer: paint in place, no copy.
+  // toUint8List は画像自身のバッファーなので、コピーせずその場で塗る
   frostShapes(
     image.toUint8List(),
     image.width,
