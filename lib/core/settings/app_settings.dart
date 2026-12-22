@@ -20,6 +20,8 @@ const maxCustomWordLength = 100;
 /// カメラの撮影解像度。その大きさがない端末では、いちばん近いものを使う。
 enum CameraResolution { hd, fullHd, uhd }
 
+typedef SettingsLoadResult = ({AppSettings settings, bool incomplete});
+
 @immutable
 class AppSettings {
   const AppSettings({
@@ -31,31 +33,38 @@ class AppSettings {
   });
 
   /// 知らない項目や壊れた項目は既定値のままにする。
-  factory AppSettings.fromJson(Object? json) {
-    if (json is! Map) return const AppSettings();
+  factory AppSettings.fromJson(Object? json) => decode(json).settings;
+
+  static SettingsLoadResult decode(Object? json) {
+    if (json is! Map) return (settings: const AppSettings(), incomplete: true);
     final autoHide = json['autoHide'];
     final resolution = json['resolution'];
     final grid = json['grid'];
     final customWords = json['customWords'];
-    return AppSettings(
-      autoHideDisabled: {
-        if (autoHide is Map)
-          for (final kind in autoHideChoices)
-            if (autoHide[kind.name] == false) kind,
-      },
-      addressMode: AddressDetectionMode.values.firstWhere(
-        (mode) => mode.name == json['addressMode'],
-        orElse: () => autoHide is Map && autoHide['address'] == false
-            ? AddressDetectionMode.off
-            : AddressDetectionMode.placeNames,
-      ),
-      resolution: CameraResolution.values.firstWhere(
-        (r) => r.name == resolution,
-        orElse: () => CameraResolution.fullHd,
-      ),
-      showGrid: grid is bool && grid,
-      customWords: _normalizeCustomWords(
-        customWords is List ? customWords : const [],
+    final words = _readWords(customWords is List ? customWords : const []);
+    final expectsWords =
+        json.containsKey('customWords') ||
+        (json['version'] is int && (json['version'] as int) >= 3);
+    return (
+      incomplete: words.incomplete || (expectsWords && customWords is! List),
+      settings: AppSettings(
+        autoHideDisabled: {
+          if (autoHide is Map)
+            for (final kind in autoHideChoices)
+              if (autoHide[kind.name] == false) kind,
+        },
+        addressMode: AddressDetectionMode.values.firstWhere(
+          (mode) => mode.name == json['addressMode'],
+          orElse: () => autoHide is Map && autoHide['address'] == false
+              ? AddressDetectionMode.off
+              : AddressDetectionMode.placeNames,
+        ),
+        resolution: CameraResolution.values.firstWhere(
+          (r) => r.name == resolution,
+          orElse: () => CameraResolution.fullHd,
+        ),
+        showGrid: grid is bool && grid,
+        customWords: words.values,
       ),
     );
   }
@@ -103,10 +112,12 @@ class AppSettings {
   AddWordResult validateCustomWord(String input) {
     final key = normalizeCustomWord(input);
     if (key.isEmpty) return AddWordResult.empty;
-    if (input.trim().runes.length > maxCustomWordLength)
+    if (input.trim().runes.length > maxCustomWordLength) {
       return AddWordResult.tooLong;
-    if (customWords.any((word) => normalizeCustomWord(word) == key))
+    }
+    if (customWords.any((word) => normalizeCustomWord(word) == key)) {
       return AddWordResult.duplicate;
+    }
     if (customWords.length >= maxCustomWords) return AddWordResult.full;
     return AddWordResult.added;
   }
@@ -127,7 +138,7 @@ class AppSettings {
     showGrid: showGrid ?? this.showGrid,
     customWords: customWords == null
         ? this.customWords
-        : _normalizeCustomWords(customWords),
+        : _readWords(customWords).values,
   );
 
   Map<String, Object?> toJson() => {
@@ -161,17 +172,26 @@ class AppSettings {
   );
 }
 
-List<String> _normalizeCustomWords(Iterable<Object?> words) {
+({List<String> values, bool incomplete}) _readWords(Iterable<Object?> words) {
   final result = <String>[];
   final seen = <String>{};
+  var incomplete = false;
   for (final word in words) {
-    if (word is! String) continue;
-    final trimmed = word.trim();
-    if (trimmed.isEmpty || trimmed.runes.length > maxCustomWordLength)
+    if (word is! String) {
+      incomplete = true;
       continue;
+    }
+    final trimmed = word.trim();
+    if (trimmed.isEmpty || trimmed.runes.length > maxCustomWordLength) {
+      incomplete = true;
+      continue;
+    }
     if (!seen.add(normalizeCustomWord(trimmed))) continue;
+    if (result.length == maxCustomWords) {
+      incomplete = true;
+      break;
+    }
     result.add(trimmed);
-    if (result.length == maxCustomWords) break;
   }
-  return List.unmodifiable(result);
+  return (values: List<String>.unmodifiable(result), incomplete: incomplete);
 }

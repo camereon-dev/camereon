@@ -16,7 +16,12 @@ class SettingsViewModel extends ChangeNotifier {
 
   AppSettings get current => _settings.value;
 
-  /// 最後の変更を書き込めなかった。このままだとアプリを閉じたら失われる。
+  bool get loadFailed => _settings.loadFailed;
+  bool get recovering => _settings.recovering;
+  Future<void> retryLoad() => _settings.load();
+  Future<void> acceptRecoveredSettings() => _settings.acceptRecoveredSettings();
+
+  /// 今回の変更を保存できず、アプリを閉じると失われる。
   bool get saveFailed => _settings.saveFailed;
   void retrySave() => _settings.retrySave();
 
@@ -30,8 +35,9 @@ class SettingsViewModel extends ChangeNotifier {
   void setShowGrid(bool show) => _update((s) => s.copyWith(showGrid: show));
   AddWordResult addCustomWord(String word) {
     final result = current.validateCustomWord(word);
-    if (result == AddWordResult.added)
+    if (result == AddWordResult.added) {
       setCustomWords([...current.customWords, word]);
+    }
     return result;
   }
 

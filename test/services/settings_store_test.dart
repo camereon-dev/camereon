@@ -6,6 +6,8 @@ import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/settings/app_settings.dart';
 import 'package:camereon/repositories/settings_repository.dart';
 import 'package:camereon/services/settings_store.dart';
+import 'package:camereon/features/settings/settings_view_model.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -53,7 +55,7 @@ void main() {
         'resolution': 'uhd',
       }),
     );
-    final settings = await store.load();
+    final settings = (await store.load()).settings;
     expect(settings.autoHideKinds, {
       CandidateKind.address,
       CandidateKind.email,
@@ -64,7 +66,10 @@ void main() {
   });
 
   test('a missing file reads as the defaults', () async {
-    expect(await store.load(), const AppSettings());
+    expect(await store.load(), (
+      settings: const AppSettings(),
+      incomplete: false,
+    ));
   });
 
   test('saved settings read back the same', () async {
@@ -77,8 +82,8 @@ void main() {
           showGrid: true,
         );
     await store.save(settings);
-    expect(await store.load(), settings);
-    expect(await store.load(), isNot(const AppSettings()));
+    expect(await store.load(), (settings: settings, incomplete: false));
+    expect((await store.load()).settings, isNot(const AppSettings()));
     expect(
       File('${file().path}.tmp').existsSync(),
       isFalse,
@@ -86,7 +91,10 @@ void main() {
     );
 
     await store.save(settings.withAutoHide(CandidateKind.face, true));
-    expect((await store.load()).autoHideKinds, contains(CandidateKind.face));
+    expect(
+      (await store.load()).settings.autoHideKinds,
+      contains(CandidateKind.face),
+    );
   });
 
   test('カスタムワードを保存し、空欄・重複・不正な値を除く', () async {
@@ -98,7 +106,7 @@ void main() {
     ]);
     expect(settings.customWords, ['社外秘', '連絡先']);
     await store.save(settings);
-    expect((await store.load()).customWords, ['社外秘', '連絡先']);
+    expect((await store.load()).settings.customWords, ['社外秘', '連絡先']);
 
     final decoded = AppSettings.fromJson({
       'customWords': ['hello', null, 'HELLO', 42],
@@ -110,11 +118,58 @@ void main() {
     );
   });
 
+  test('読み込み失敗を通知し、登録語や例外本文をログに残さず再試行できる', () async {
+    const broken = '{"customWords":["架空の秘密語",}';
+    file().writeAsStringSync(broken);
+    final messages = <String?>[];
+    final oldPrint = debugPrint;
+    debugPrint = (message, {wrapWidth}) => messages.add(message);
+    addTearDown(() => debugPrint = oldPrint);
+    final repo = SettingsRepository(store);
+    final vm = SettingsViewModel(repo);
+    addTearDown(repo.dispose);
+    addTearDown(vm.dispose);
+    await repo.load();
+    expect(vm.loadFailed, isTrue);
+    expect(messages.join(), contains('FormatException'));
+    expect(messages.join(), isNot(contains('架空の秘密語')));
+    vm.setShowGrid(true);
+    await repo.saved;
+    expect(file().readAsStringSync(), broken);
+    await store.save(const AppSettings(customWords: ['復旧']));
+    await vm.retryLoad();
+    expect(vm.loadFailed, isFalse);
+    expect(vm.current.customWords, ['復旧']);
+  });
+
+  test('一部の登録語が壊れていれば利用者の確認後にだけ残った内容を保存する', () async {
+    final repo = SettingsRepository(store);
+    addTearDown(repo.dispose);
+    for (final json in [
+      {'version': 3},
+      {'customWords': '語'},
+      {
+        'customWords': ['語', '長' * 101],
+      },
+      {
+        'customWords': ['語', null],
+      },
+    ]) {
+      file().writeAsStringSync(jsonEncode(json));
+      await repo.load();
+      expect(repo.loadFailed, isTrue);
+    }
+    expect(repo.value.customWords, ['語']);
+    await repo.acceptRecoveredSettings();
+    expect(repo.loadFailed, isFalse);
+    expect(await store.load(), (settings: repo.value, incomplete: false));
+  });
+
   test('saving creates a missing directory', () async {
     final nested = Directory('${dir.path}/not/yet');
     final store = FileSettingsStore(directory: () async => nested);
     await store.save(const AppSettings(showGrid: true));
-    expect((await store.load()).showGrid, isTrue);
+    expect((await store.load()).settings.showGrid, isTrue);
   });
 
   for (final (name, bytes) in [
@@ -125,7 +180,10 @@ void main() {
   ]) {
     test('a corrupt file ($name) reads as the defaults', () async {
       file().writeAsBytesSync(bytes);
-      expect(await store.load(), const AppSettings());
+      expect(await store.load(), (
+        settings: const AppSettings(),
+        incomplete: true,
+      ));
     });
   }
 
@@ -137,7 +195,7 @@ void main() {
         'grid': true,
       }),
     );
-    final settings = await store.load();
+    final settings = (await store.load()).settings;
     expect(settings.autoHideKinds, {
       CandidateKind.address,
       CandidateKind.email,
@@ -149,7 +207,7 @@ void main() {
   test('a kind missing from the file stays hidden automatically', () async {
     file().writeAsStringSync(jsonEncode({'autoHide': <String, bool>{}}));
     expect(
-      (await store.load()).autoHideKinds,
+      (await store.load()).settings.autoHideKinds,
       const AppSettings().autoHideKinds,
     );
   });
@@ -158,7 +216,10 @@ void main() {
     final store = FileSettingsStore(
       directory: () async => throw const FileSystemException('unavailable'),
     );
-    expect(await store.load(), const AppSettings());
+    expect(await store.load(), (
+      settings: const AppSettings(),
+      incomplete: true,
+    ));
   });
 
   test(

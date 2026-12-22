@@ -11,7 +11,8 @@ class _FailingStore implements SettingsStore {
   AppSettings? saved;
 
   @override
-  Future<AppSettings> load() async => const AppSettings();
+  Future<SettingsLoadResult> load() async =>
+      (settings: const AppSettings(), incomplete: false);
 
   @override
   Future<void> save(AppSettings settings) async {

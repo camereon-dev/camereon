@@ -13,28 +13,61 @@ class SettingsRepository extends ValueNotifier<AppSettings> {
   bool _disposed = false;
   int _saveVersion = 0;
 
+  bool _loadFailed = false;
+  bool _recovering = false;
+  bool get loadFailed => _loadFailed;
+  bool get recovering => _recovering;
   bool get saveFailed => _saveFailed;
 
   /// ここまでの変更をすべて書き終えたら（失敗しても）完了する。
   Future<void> get saved => _saving;
 
   Future<void> load() async {
+    if (_recovering) return;
+    _recovering = true;
+    notifyListeners();
     try {
-      value = await _store.load();
+      final result = await _store.load();
+      if (_disposed) return;
+      _saveFailed = false;
+      _loadFailed = result.incomplete;
+      value = result.settings;
     } catch (e) {
-      debugPrint('settings: using defaults, could not load: $e');
+      _loadFailed = true;
+      debugPrint('settings: load ${e.runtimeType}');
+    } finally {
+      _recovering = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// 復元できた設定での上書きを利用者が選んだときだけ呼ぶ。
+  Future<void> acceptRecoveredSettings() async {
+    if (!_loadFailed || _recovering) return;
+    _recovering = true;
+    _saveFailed = false;
+    notifyListeners();
+    try {
+      await _store.save(value);
+      _loadFailed = false;
+    } catch (e) {
+      _saveFailed = true;
+      debugPrint('settings: save ${e.runtimeType}');
+    } finally {
+      _recovering = false;
+      if (!_disposed) notifyListeners();
     }
   }
 
   void update(AppSettings next) {
-    if (next == value) return;
+    if (_loadFailed || _recovering || next == value) return;
     _saveFailed = false;
     _save(next);
     value = next;
   }
 
   void retrySave() {
-    if (!_saveFailed) return;
+    if (_loadFailed || _recovering || !_saveFailed) return;
     _saveFailed = false;
     _save(value);
     notifyListeners();
@@ -48,7 +81,7 @@ class SettingsRepository extends ValueNotifier<AppSettings> {
         await _store.save(next);
       } catch (e) {
         failed = true;
-        debugPrint('settings: could not save: $e');
+        debugPrint('settings: save ${e.runtimeType}');
       }
       if (!_disposed && version == _saveVersion && failed != _saveFailed) {
         _saveFailed = failed;

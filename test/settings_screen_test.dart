@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:camereon/core/detection/address_detection_mode.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/settings/app_settings.dart';
+import 'package:camereon/features/camera/camera_screen.dart';
 import 'package:camereon/features/settings/settings_screen.dart';
 import 'package:camereon/repositories/settings_repository.dart';
 import 'package:camereon/services/settings_store.dart';
@@ -19,6 +20,18 @@ class _FailingStore extends MemorySettingsStore {
   Future<void> save(AppSettings settings) async {
     if (fail) throw const FileSystemException('write failed');
     await super.save(settings);
+  }
+}
+
+class _UnreadableStore extends MemorySettingsStore {
+  int reads = 0;
+  @override
+  Future<SettingsLoadResult> load() async {
+    reads++;
+    return (
+      settings: const AppSettings(customWords: ['復元済み']),
+      incomplete: true,
+    );
   }
 }
 
@@ -41,6 +54,22 @@ void main() {
 
   bool switchOn(WidgetTester tester, String key) =>
       tester.widget<SwitchListTile>(find.byKey(ValueKey(key))).value;
+
+  testWidgets('復元に失敗した起動ではカメラを開かず、読み直しを選べる', (tester) async {
+    final store = _UnreadableStore();
+    final repo = SettingsRepository(store);
+    addTearDown(repo.dispose);
+    await repo.load();
+    await tester.pumpWidget(testApp(repo));
+    expect(find.byType(CameraScreen), findsNothing);
+    expect(find.textContaining('自動で隠せません'), findsOneWidget);
+    expect(find.text('復元済み'), findsOneWidget);
+    await tester.tap(find.text('もう一度読み込む'));
+    await tester.pumpAndSettle();
+    expect(store.reads, 2);
+    expect(store.saves, 0);
+    expect(find.byType(CameraScreen), findsNothing);
+  });
 
   testWidgets('shows a switch for each kind that can be hidden automatically', (
     tester,
@@ -138,7 +167,10 @@ void main() {
     await tester.tap(find.text('再試行'));
     await tester.pumpAndSettle();
     expect(find.textContaining('設定を保存できませんでした'), findsNothing);
-    expect((await store.load()).autoHideKinds, contains(CandidateKind.face));
+    expect(
+      (await store.load()).settings.autoHideKinds,
+      contains(CandidateKind.face),
+    );
   });
 
   testWidgets('camera settings change resolution and grid', (tester) async {

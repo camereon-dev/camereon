@@ -7,8 +7,8 @@ import 'package:path_provider/path_provider.dart';
 import '../core/settings/app_settings.dart';
 
 abstract interface class SettingsStore {
-  /// 例外は投げない。ファイルがない・読めないときは既定値を返す。
-  Future<AppSettings> load();
+  /// 復元できた設定と、登録語をすべて読み込めたかを返す。
+  Future<SettingsLoadResult> load();
   Future<void> save(AppSettings settings);
 }
 
@@ -23,14 +23,19 @@ class FileSettingsStore implements SettingsStore {
   Future<File> _file() async => File('${(await _directory()).path}/$fileName');
 
   @override
-  Future<AppSettings> load() async {
+  Future<SettingsLoadResult> load() async {
     try {
       final file = await _file();
-      if (!await file.exists()) return const AppSettings();
-      return AppSettings.fromJson(jsonDecode(await file.readAsString()));
+      String contents;
+      try {
+        contents = await file.readAsString();
+      } on PathNotFoundException {
+        return (settings: const AppSettings(), incomplete: false);
+      }
+      return AppSettings.decode(jsonDecode(contents));
     } catch (e) {
-      debugPrint('settings: using defaults, could not read: $e');
-      return const AppSettings();
+      debugPrint('settings: load ${e.runtimeType}');
+      return (settings: const AppSettings(), incomplete: true);
     }
   }
 
@@ -52,7 +57,8 @@ class MemorySettingsStore implements SettingsStore {
   int saves = 0;
 
   @override
-  Future<AppSettings> load() async => saved ?? const AppSettings();
+  Future<SettingsLoadResult> load() async =>
+      (settings: saved ?? const AppSettings(), incomplete: false);
 
   @override
   Future<void> save(AppSettings settings) async {

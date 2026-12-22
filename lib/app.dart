@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'features/camera/camera_screen.dart';
+import 'features/settings/settings_recovery_screen.dart';
 import 'repositories/settings_repository.dart';
 import 'services/app_services.dart';
 
@@ -37,7 +38,12 @@ class CamereonApp extends StatelessWidget {
           scaffoldBackgroundColor: Colors.black,
         ),
         // 起動したらすぐ撮影できるよう、最初の画面をカメラにする
-        home: const CameraScreen(),
+        home: ListenableBuilder(
+          listenable: settings,
+          builder: (_, _) => settings.loadFailed
+              ? const SettingsRecoveryScreen()
+              : const CameraScreen(),
+        ),
       ),
     );
   }
