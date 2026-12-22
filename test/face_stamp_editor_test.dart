@@ -1,5 +1,6 @@
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/photo/photo_images.dart';
+import 'package:camereon/core/detection/region_detector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -72,4 +73,66 @@ void main() {
     expect(find.byKey(const ValueKey('stamp-tray')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final size in [
+    const Size(320, 568),
+    const Size(375, 667),
+    const Size(430, 932),
+    const Size(568, 320),
+    const Size(844, 390),
+    const Size(768, 1024),
+    const Size(1024, 768),
+  ]) {
+    testWidgets('画面 $size で全種類の候補と置き換え・保存が写真にかぶらない', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      final wide = size.width > size.height;
+      final padding = wide
+          ? const FakeViewPadding(left: 36, right: 36, bottom: 20)
+          : const FakeViewPadding(top: 44, bottom: 34);
+      tester.view.padding = padding;
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPadding);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
+      final text = editor.FakeDetector();
+      for (final kind in CandidateKind.values.where(
+        (k) => k != CandidateKind.face,
+      )) {
+        text.candidates.add(
+          editor.candidate(kind, const Rect.fromLTRB(15, 70, 190, 90)),
+        );
+      }
+      await editor.open(
+        tester,
+        editor.FakeProcessor(200, 100),
+        editor.FakeSaver(),
+        faces: _Faces([FaceCandidate('a', first), FaceCandidate('b', second)]),
+        addresses: text,
+      );
+      final picture = tester.getRect(find.bySemanticsLabel('撮影した写真'));
+      expect(picture.height, greaterThan(140));
+      final save = tester.getRect(find.byTooltip('写真に保存'));
+      expect(save.bottom, lessThanOrEqualTo(size.height - padding.bottom));
+      expect(save.right, lessThanOrEqualTo(size.width - padding.right));
+      expect(save.top, greaterThanOrEqualTo(picture.bottom));
+      final open = find.byKey(const ValueKey('stamp-chip'));
+      expect(tester.getSize(open).height, greaterThanOrEqualTo(48));
+      await tester.tap(open);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.bySemanticsLabel('撮影した写真')), picture);
+      await editor.tapPixel(tester, const Offset(140, 40));
+      expect(editor.overlay(tester).focused.single.region, second);
+      await tester.tap(find.byTooltip('置き換えを終える'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

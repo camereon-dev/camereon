@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +16,7 @@ import 'photo_editor_view_model.dart';
 import 'widgets/brush_loupe.dart';
 import 'widgets/editor_canvas.dart';
 import 'widgets/editor_dock.dart';
+import 'widgets/editor_layout.dart';
 import 'widgets/editor_status_bar.dart';
 import 'widgets/stamp_tray.dart';
 
@@ -315,7 +315,12 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
             action: action,
             // 保存ボタンを隠さないよう、下の操作バーより上に浮かせる
             behavior: SnackBarBehavior.floating,
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 168),
+            margin: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              MediaQuery.sizeOf(context).height < 480 ? 80 : 160,
+            ),
           ),
         );
 
@@ -346,38 +351,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
                 final source = context.editorValue((e) => e.source);
                 return source == null
                     ? const SizedBox.shrink()
-                    : _Backdrop(source: source);
+                    : EditorBackdrop(source: source);
               },
             ),
-            SafeArea(
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Builder(builder: _buildCanvas),
-                  Positioned(
-                    top: 16,
-                    left: 16,
-                    child: Builder(builder: _buildRetake),
-                  ),
-                  Positioned(
-                    top: 16,
-                    right: 16,
-                    child: Builder(builder: _buildStatus),
-                  ),
-                  Positioned(
-                    left: 16,
-                    right: 16,
-                    bottom: 16,
-                    child: Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 420),
-                        child: Builder(builder: _buildDock),
-                      ),
-                    ),
-                  ),
-                  BrushLoupe(live: _live),
-                ],
-              ),
+            EditorLayout(
+              retake: Builder(builder: _buildRetake),
+              status: Builder(builder: _buildStatus),
+              canvas: Builder(builder: _buildCanvas),
+              loupe: BrushLoupe(live: _live),
+              dock: Builder(builder: _buildDock),
             ),
           ],
         ),
@@ -389,7 +371,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     final source = context.editorValue((e) => e.source);
     if (source == null) {
       final error = context.editorValue((e) => e.loadError);
-      return _Loading(
+      return EditorLoading(
         error: switch (error) {
           LoadFailure.tooLarge => '写真のサイズが対応上限を超えています',
           LoadFailure.unreadable => '写真を読み込めませんでした',
@@ -539,85 +521,4 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
 extension on BuildContext {
   T editorValue<T>(T Function(PhotoEditorViewModel) selectValue) =>
       select(selectValue);
-}
-
-/// いちばん後ろに敷く、強くぼかして暗くした写真。
-class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.source});
-
-  final SourcePhoto source;
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: RepaintBoundary(
-      child: Opacity(
-        opacity: .22,
-        child: ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 44, sigmaY: 44),
-          // 強くぼかすので、小さくデコードしても見た目は変わらない
-          child: Image.memory(
-            source.bytes,
-            fit: BoxFit.cover,
-            cacheWidth: 512,
-            excludeFromSemantics: true,
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
-/// 読み込み中はぼかした [placeholder] の上にスピナー、失敗したら理由と再試行ボタンを出す。
-class _Loading extends StatelessWidget {
-  const _Loading({
-    required this.error,
-    required this.placeholder,
-    required this.onRetry,
-  });
-
-  final String? error;
-  final Uint8List? placeholder;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final error = this.error;
-    final placeholder = this.placeholder;
-    return Center(
-      child: error != null
-          ? Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(error, style: const TextStyle(color: Colors.white70)),
-                const SizedBox(height: 12),
-                TextButton(onPressed: onRetry, child: const Text('再試行')),
-              ],
-            )
-          : Stack(
-              alignment: Alignment.center,
-              children: [
-                if (placeholder != null)
-                  Positioned.fill(
-                    child: ImageFiltered(
-                      imageFilter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                      child: Image.memory(
-                        placeholder,
-                        fit: BoxFit.contain,
-                        gaplessPlayback: true,
-                        excludeFromSemantics: true,
-                      ),
-                    ),
-                  ),
-                const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 1.5,
-                    color: glassMint,
-                  ),
-                ),
-              ],
-            ),
-    );
-  }
 }

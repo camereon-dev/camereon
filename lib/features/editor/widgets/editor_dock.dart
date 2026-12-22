@@ -53,80 +53,91 @@ class EditorDock extends StatelessWidget {
   final Widget? stampTray;
 
   @override
-  Widget build(BuildContext context) => Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      if (stampTray case final tray?) ...[
-        PhotoGlass(
-          child: Padding(padding: const EdgeInsets.all(4), child: tray),
-        ),
-        const SizedBox(height: 10),
-      ] else if (showChips && candidates.isNotEmpty) ...[
-        PhotoGlass(
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: _KindChips(
-              candidates: candidates,
-              selected: selected,
-              onToggle: onToggleKind,
-              onOpenStamps: onOpenStamps,
-            ),
-          ),
-        ),
-        const SizedBox(height: 10),
-      ],
-      PhotoGlass(
-        child: Padding(
-          padding: const EdgeInsets.all(6),
-          child: Row(
-            children: [
-              _ToolButton(
-                tool: EditTool.pen,
-                active: tool == EditTool.pen,
-                label: 'ペンで隠す',
-                icon: const Icon(Icons.brush_rounded, size: 22),
-                onSelect: onTool,
-              ),
-              _ToolButton(
-                tool: EditTool.eraser,
-                active: tool == EditTool.eraser,
-                label: '消しゴムで戻す',
-                icon: const EraserIcon(),
-                onSelect: onTool,
-              ),
-              const SizedBox(width: 4),
-              Container(width: 1, height: 20, color: Colors.white12),
-              const SizedBox(width: 4),
-              GlassIconButton(
-                label: '取り消す',
-                icon: Icons.undo_rounded,
-                onPressed: onUndo,
-              ),
-              GlassIconButton(
-                label: 'やり直す',
-                icon: Icons.redo_rounded,
-                onPressed: onRedo,
-              ),
-              const Spacer(),
-              if (saved)
-                GlassIconButton(
-                  label: '共有',
-                  icon: Icons.ios_share_rounded,
-                  primary: true,
-                  onPressed: onShare,
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final choices =
+          stampTray ??
+          (showChips && candidates.isNotEmpty
+              ? _KindChips(
+                  candidates: candidates,
+                  selected: selected,
+                  onToggle: onToggleKind,
+                  onOpenStamps: onOpenStamps,
                 )
-              else
-                GlassIconButton(
-                  label: '写真に保存',
-                  icon: Icons.download_rounded,
-                  primary: true,
-                  onPressed: onSave,
-                ),
-            ],
+              : null);
+      final tools = _tools();
+      if (choices == null) return tools;
+      final tray = PhotoGlass(
+        child: Padding(padding: const EdgeInsets.all(4), child: choices),
+      );
+      // 横長のスマホでは操作を一段にまとめ、写真の高さを確保する。
+      if (constraints.maxWidth >= 452 &&
+          MediaQuery.sizeOf(context).height < 500) {
+        return Row(
+          children: [
+            Expanded(child: tray),
+            const SizedBox(width: 8),
+            SizedBox(width: 268, child: tools),
+          ],
+        );
+      }
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [tray, const SizedBox(height: 8), tools],
+      );
+    },
+  );
+
+  Widget _tools() => PhotoGlass(
+    child: Padding(
+      padding: const EdgeInsets.all(6),
+      child: Row(
+        children: [
+          _ToolButton(
+            tool: EditTool.pen,
+            active: tool == EditTool.pen,
+            label: 'ペンで隠す',
+            icon: const Icon(Icons.brush_rounded, size: 22),
+            onSelect: onTool,
           ),
-        ),
+          _ToolButton(
+            tool: EditTool.eraser,
+            active: tool == EditTool.eraser,
+            label: '消しゴムで戻す',
+            icon: const EraserIcon(),
+            onSelect: onTool,
+          ),
+          const SizedBox(width: 4),
+          Container(width: 1, height: 20, color: Colors.white12),
+          const SizedBox(width: 4),
+          GlassIconButton(
+            label: '取り消す',
+            icon: Icons.undo_rounded,
+            onPressed: onUndo,
+          ),
+          GlassIconButton(
+            label: 'やり直す',
+            icon: Icons.redo_rounded,
+            onPressed: onRedo,
+          ),
+          const Spacer(),
+          if (saved)
+            GlassIconButton(
+              label: '共有',
+              icon: Icons.ios_share_rounded,
+              primary: true,
+              onPressed: onShare,
+            )
+          else
+            GlassIconButton(
+              label: '写真に保存',
+              icon: Icons.download_rounded,
+              primary: true,
+              onPressed: onSave,
+            ),
+        ],
       ),
-    ],
+    ),
   );
 }
 
@@ -188,22 +199,28 @@ class _KindChips extends StatelessWidget {
         counts[kind] = (frames.length, frames.where(selected.contains).length);
       }
     }
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          for (final entry in counts.entries)
-            _KindChip(
-              kind: entry.key,
-              total: entry.value.$1,
-              hidden: entry.value.$2,
-              onToggle: onToggle,
+    return Row(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Row(
+              children: [
+                for (final entry in counts.entries)
+                  _KindChip(
+                    kind: entry.key,
+                    total: entry.value.$1,
+                    hidden: entry.value.$2,
+                    onToggle: onToggle,
+                  ),
+              ],
             ),
-          if (counts.containsKey(CandidateKind.face))
-            _StampChip(onOpen: onOpenStamps),
-        ],
-      ),
+          ),
+        ),
+        if (counts.containsKey(CandidateKind.face))
+          _StampChip(onOpen: onOpenStamps),
+      ],
     );
   }
 }
@@ -238,9 +255,11 @@ class _KindChip extends StatelessWidget {
           onTap: onToggle == null ? null : () => onToggle!(kind),
           borderRadius: BorderRadius.circular(24),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
-            constraints: const BoxConstraints(minHeight: 40, minWidth: 56),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 220),
+            constraints: const BoxConstraints(minHeight: 48, minWidth: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
@@ -299,8 +318,8 @@ class _StampChip extends StatelessWidget {
         onTap: onOpen,
         borderRadius: BorderRadius.circular(24),
         child: Container(
-          constraints: const BoxConstraints(minHeight: 40, minWidth: 56),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          constraints: const BoxConstraints(minHeight: 48, minWidth: 52),
+          padding: const EdgeInsets.symmetric(horizontal: 8),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(24),

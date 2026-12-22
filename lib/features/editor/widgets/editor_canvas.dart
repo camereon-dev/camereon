@@ -236,17 +236,15 @@ class _EditorCanvasState extends State<EditorCanvas> {
     builder: (context, constraints) {
       final source = widget.source;
       _viewport = constraints.biggest;
-      final available = Size(
-        math.max(1, constraints.maxWidth - 24),
-        math.max(1, constraints.maxHeight - 236),
-      );
+      final available = constraints.biggest;
+      if (available.isEmpty) return const SizedBox.shrink();
       final fit = math.min(
         available.width / source.width,
         available.height / source.height,
       );
       final photo = Alignment.center.inscribe(
         Size(source.width * fit, source.height * fit),
-        Rect.fromLTWH(12, 76, available.width, available.height),
+        Offset.zero & available,
       );
       final scanning = widget.scanning;
       final image = RepaintBoundary(
