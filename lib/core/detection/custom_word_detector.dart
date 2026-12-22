@@ -1,18 +1,11 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
+import '../settings/custom_word.dart';
 import 'region_detector.dart';
 import 'text_region.dart';
 
 typedef CustomWordGlyph = ({String text, Rect bounds});
-
-int _normalizeUnit(int unit) {
-  final halfWidth = unit >= 0xff01 && unit <= 0xff5e ? unit - 0xfee0 : unit;
-  return halfWidth >= 0x41 && halfWidth <= 0x5a ? halfWidth + 0x20 : halfWidth;
-}
-
-String _normalize(String value) =>
-    String.fromCharCodes(value.codeUnits.map(_normalizeUnit));
 
 bool _separated(Rect previous, Rect current) {
   final height = math.max(previous.height, current.height);
@@ -29,7 +22,7 @@ List<RegionCandidate> customWordCandidates(
   int height,
 ) {
   final normalizedWords = words
-      .map((word) => _normalize(word.trim()))
+      .map(normalizeCustomWord)
       .where((word) => word.isNotEmpty)
       .toSet();
   if (normalizedWords.isEmpty) return const [];
@@ -37,39 +30,59 @@ List<RegionCandidate> customWordCandidates(
   final candidates = <RegionCandidate>[];
   for (final line in lines) {
     final text = StringBuffer();
-    final positions = <Rect?>[];
-    Rect? previous;
-    for (final glyph in line) {
-      final box = glyph.bounds;
-      if (!box.isFinite || box.isEmpty || glyph.text.isEmpty) continue;
-      if (previous != null && _separated(previous, box)) {
-        text.write(' ');
-        positions.add(null);
+    final positions = <Rect>[];
+    void finishSegment() {
+      if (positions.isEmpty) return;
+      final value = text.toString();
+      // 同じ文字から始まる一致は最長の終端だけで全範囲を表せる。
+      final ends = List.filled(value.length, 0);
+      for (final word in normalizedWords) {
+        var start = value.indexOf(word);
+        while (start >= 0) {
+          ends[start] = math.max(ends[start], start + word.length);
+          start = value.indexOf(word, start + 1);
+        }
       }
-      final normalized = _normalize(glyph.text);
-      text.write(normalized);
-      positions.addAll(List<Rect?>.filled(normalized.length, box));
-      previous = box;
-    }
-
-    final lineText = text.toString();
-    for (final word in normalizedWords) {
-      var start = 0;
-      while (start < lineText.length) {
-        final match = lineText.indexOf(word, start);
-        if (match < 0) break;
-        final boxes = positions
-            .getRange(match, match + word.length)
-            .whereType<Rect>();
-        final region = textRegion(boxes, width, height, padding: 0);
+      for (var start = 0; start < ends.length; start++) {
+        var end = ends[start];
+        if (end == 0) continue;
+        // 重なる一致をまとめてから、元の文字枠で一度だけ領域を作る。
+        for (var i = start + 1; i < end; i++) {
+          end = math.max(end, ends[i]);
+        }
+        final region = textRegion(
+          positions.getRange(start, end),
+          width,
+          height,
+          padding: 0,
+        );
         if (region != null) {
           candidates.add(
             RegionCandidate(kind: CandidateKind.customWord, region: region),
           );
         }
-        start = match + 1;
+        start = end - 1;
       }
+      text.clear();
+      positions.clear();
     }
+
+    Rect? previous;
+    for (final glyph in line) {
+      final box = glyph.bounds;
+      if (!box.isFinite || box.isEmpty) {
+        finishSegment();
+        previous = null;
+        continue;
+      }
+      final normalized = normalizeCustomWord(glyph.text);
+      if (normalized.isEmpty) continue;
+      if (previous != null && _separated(previous, box)) finishSegment();
+      text.write(normalized);
+      positions.addAll(List.filled(normalized.length, box));
+      previous = box;
+    }
+    finishSegment();
   }
   return candidates;
 }
