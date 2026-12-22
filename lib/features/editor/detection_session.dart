@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../core/analysis/face_detection.dart';
 import '../../core/detection/region_detector.dart';
+import '../../core/detection/text_region.dart';
 import '../../core/photo/analysis_pixels.dart';
 import '../../core/photo/hide_region.dart';
 import '../../core/photo/photo_images.dart';
@@ -215,11 +216,8 @@ class DetectionSession extends ChangeNotifier {
   }
 
   static bool _sameRegion(HideRegion old, HideRegion current) {
-    final a = old.toRect();
-    final b = current.toRect();
-    final overlap = a.intersect(b);
-    final area = overlap.isEmpty ? 0.0 : overlap.width * overlap.height;
-    return area >= a.width * a.height * .7 && area >= b.width * b.height * .7;
+    final overlap = textOverlap(old, current);
+    return overlap.first >= .7 && overlap.second >= .7;
   }
 
   @override

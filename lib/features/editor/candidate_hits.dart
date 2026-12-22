@@ -2,21 +2,27 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import '../../core/detection/region_detector.dart';
+import '../../core/photo/hide_region.dart';
 
-/// Frames under [point] (photo pixels), best match first: frames whose shape
-/// contains the point, then the nearest; among those, a touched edge, then
-/// the smallest. [scale] is screen pixels per photo pixel, so the touch
-/// tolerance stays the same on screen at any zoom.
+/// 指先から近い枠を優先し、拡大してもタップの許容幅は画面上で一定に保つ。
 List<RegionCandidate> candidatesAt(
   Offset point,
   double scale,
   Iterable<RegionCandidate> candidates,
 ) {
   final tolerance = 8 / scale;
-  final hits = candidates
-      .where((c) => c.region.toRect().inflate(tolerance).contains(point))
-      .toList();
+
   double edgeDistance(RegionCandidate c) {
+    if (c.region.shape == HideShape.polygon) {
+      final vertices = c.region.points;
+      var nearest = double.infinity;
+      var last = vertices.last;
+      for (final p in vertices) {
+        nearest = math.min(nearest, segmentDistanceSquared(point, last, p));
+        last = p;
+      }
+      return math.sqrt(nearest);
+    }
     final r = c.region.toRect();
     return [
       (point.dx - r.left).abs(),
@@ -27,12 +33,25 @@ List<RegionCandidate> candidatesAt(
   }
 
   double distance(RegionCandidate c) {
+    if (c.region.shape == HideShape.polygon) {
+      final distance = edgeDistance(c);
+      return distance * distance;
+    }
     final r = c.region.toRect();
     final dx = math.max(0.0, math.max(r.left - point.dx, point.dx - r.right));
     final dy = math.max(0.0, math.max(r.top - point.dy, point.dy - r.bottom));
     return dx * dx + dy * dy;
   }
 
+  final hits = candidates
+      .where(
+        (c) =>
+            c.region.toRect().inflate(tolerance).contains(point) &&
+            (c.region.shape != HideShape.polygon ||
+                c.region.contains(point) ||
+                edgeDistance(c) <= tolerance),
+      )
+      .toList();
   hits.sort((a, b) {
     final aContains = a.region.contains(point);
     final bContains = b.region.contains(point);

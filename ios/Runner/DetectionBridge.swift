@@ -6,7 +6,7 @@ import Vision
 
 struct DetectionError: Error {}
 
-/// RGBA pixels sent from Dart for OCR.
+/// OCR と顔検出で共有する画素。
 struct PixelImage {
   let bytes: [UInt8]
   let width: Int
@@ -22,7 +22,7 @@ struct PixelImage {
     height = h
   }
 
-  /// The pixels as an image, without copying them through an encoder.
+  /// 再エンコードによるコピーを避ける。
   func cgImage() throws -> CGImage {
     guard let provider = CGDataProvider(data: Data(bytes) as CFData),
       let image = CGImage(
@@ -35,7 +35,7 @@ struct PixelImage {
   }
 }
 
-/// [image] shrunk so its longest side is at most [side]; unchanged if smaller.
+/// 小さい画像を拡大せず、長辺に上限を設ける。
 func shrink(_ image: CGImage, to side: Int) throws -> CGImage {
   let longest = max(image.width, image.height)
   guard longest > side else { return image }
@@ -54,11 +54,10 @@ func shrink(_ image: CGImage, to side: Int) throws -> CGImage {
   return shrunk
 }
 
-/// Face detection and Japanese OCR. Each kind runs one request at a time on a
-/// shared serial queue.
+/// 画像処理が重ならないよう、顔検出と日本語 OCR を同じキューで実行する。
 final class DetectionBridge {
   private let worker = DispatchQueue(label: "dev.camereon.detection", qos: .userInitiated)
-  private var busy = Set<String>()  // Main-thread only.
+  private var busy = Set<String>()  // メインスレッドだけで更新する。
 
   init(messenger: FlutterBinaryMessenger) {
     for kind in ["face_detection", "japanese_ocr"] {
@@ -85,7 +84,7 @@ final class DetectionBridge {
                   ? try Self.japaneseOcr(arguments) : try Self.faces(arguments)
               }
             } catch {
-              // No image bytes, OCR text or native exception payloads in logs.
+              // 画像・認識文字列・例外の詳細をログに残さない。
               response = FlutterError(
                 code: "detectionFailed", message: "候補を検出できませんでした", details: nil)
             }
@@ -116,14 +115,20 @@ final class DetectionBridge {
       var glyphs = [[String: Any]]()
       for start in candidate.string.indices {
         let end = candidate.string.index(after: start)
-        guard let box = try candidate.boundingBox(for: start..<end)?.boundingBox else { continue }
+        guard let frame = try candidate.boundingBox(for: start..<end) else { continue }
+        let box = frame.boundingBox
         let left = max(0, box.minX * Double(pixels.width))
         let top = max(0, (1 - box.maxY) * Double(pixels.height))
         let right = min(Double(pixels.width), box.maxX * Double(pixels.width))
         let bottom = min(Double(pixels.height), (1 - box.minY) * Double(pixels.height))
         if left < right && top < bottom {
+          // 単語内の各文字に同じ枠が返っても、傾きを失わないようにする。
+          let corners = [frame.topLeft, frame.topRight, frame.bottomRight, frame.bottomLeft]
+            .flatMap { point in
+              [Double(point.x) * Double(pixels.width), (1 - Double(point.y)) * Double(pixels.height)]
+            }
           glyphs.append(["text": String(candidate.string[start..<end]),
-                         "box": [left, top, right, bottom]])
+                         "box": [left, top, right, bottom], "corners": corners])
         }
       }
       lines.append(glyphs)
@@ -131,8 +136,7 @@ final class DetectionBridge {
     return ["lines": lines, "truncated": observations.count > 1000]
   }
 
-  /// Faces in the RGBA pixels Dart decoded for OCR; the photo is not
-  /// decoded again here.
+  /// 写真の再デコードを避けるため OCR と画素を共有する。
   private static func faces(_ arguments: [String: Any]) throws -> [String: Any] {
     let cg = try shrink(PixelImage(arguments, limit: 4096).cgImage(), to: 1600)
     let minFaceSize = arguments["minFaceSize"] as? Double ?? 0.02
@@ -144,8 +148,7 @@ final class DetectionBridge {
     let image = VisionImage(image: UIImage(cgImage: cg))
     image.orientation = .up
     let faces = try detector.results(in: image)
-    // ML Kit outlines only the most prominent face in an image, so ask again
-    // on a crop around each face. Small or surplus faces keep the oval.
+    // ML Kit が最も目立つ顔だけに輪郭を返すため、顔ごとに切り出す。
     let outlineOptions = FaceDetectorOptions()
     outlineOptions.performanceMode = .accurate
     outlineOptions.contourMode = .all
@@ -165,7 +168,7 @@ final class DetectionBridge {
     ]
   }
 
-  /// The face outline as x0, y0, x1, y1… in [image] pixels, or nil.
+  /// 輪郭がなければ楕円で隠せるよう nil を返す。
   private static func outline(of face: CGRect, in image: CGImage, using detector: FaceDetector)
     -> [CGFloat]?
   {

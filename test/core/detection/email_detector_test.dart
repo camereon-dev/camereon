@@ -16,6 +16,7 @@ void main() {
     'user@example.com',
     'taro.yamada+shop@example.co.jp',
     'foo_bar-x2@example.com',
+    'team . test ＠ example . com',
     'Ａ１．ｂ＋ｃ＠ｅｘａｍｐｌｅ．ｃｏ．ｊｐ',
   ]) {
     test('ラベルと句点を除き $address の文字枠をすべて覆う', () {

@@ -4,6 +4,7 @@ import 'dart:ui';
 
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/detection/region_detector.dart';
+import 'package:camereon/core/detection/text_region.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/features/editor/detection_session.dart';
@@ -36,6 +37,36 @@ class Texts implements RegionDetector {
 }
 
 void main() {
+  test('外接矩形の重なりが7割を超える斜めの別行を落とさず、再検出で重ねない', () async {
+    final texts = Texts()..partial = true;
+    for (final y in [0.0, 15.0]) {
+      final region = textRegion(
+        [
+          for (var i = 0; i < 18; i++)
+            Rect.fromLTWH(10 + i * 10, y + i * 4, 8, 8),
+        ],
+        200,
+        100,
+      )!;
+      texts.found.add(
+        RegionCandidate(kind: CandidateKind.email, region: region),
+      );
+    }
+    final found = <RegionCandidate>[];
+    final session = DetectionSession(
+      faceDetector: Faces(),
+      textDetector: texts,
+      onFound: found.add,
+    );
+    addTearDown(session.dispose);
+    session.start(photo, active: true);
+    await pumpEventQueue();
+    expect(found, texts.found);
+    session.retry(photo);
+    await pumpEventQueue();
+    expect(found, texts.found);
+  });
+
   test('starts both detectors once, after the app is active', () async {
     final faces = Faces();
     final texts = Texts();
@@ -84,7 +115,7 @@ void main() {
       );
       expect(session.incomplete, isTrue);
       expect(session.canRetry, isTrue);
-      // The same address, slightly shifted, is not a new frame.
+      // 同じ住所の位置が少し変わっても選択を戻さない。
       texts
         ..partial = false
         ..found.replaceRange(0, 1, [
@@ -224,7 +255,7 @@ void main() {
     expect(faces.calls, 2);
     expect(session.scanning, isTrue);
 
-    // Closing the editor drops a restart that is still waiting.
+    // 編集画面を閉じた後は再開しない。
     session.pause();
     final again = faces.pending;
     session.start(photo, active: true);

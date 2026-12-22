@@ -1,13 +1,16 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import '../photo/hide_region.dart';
+import 'text_region.dart';
 import 'region_detector.dart';
 
 const _atom = r'[a-zA-Z0-9_+\-]+';
 const _label = r'[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?';
+// 記号の前後に OCR が挿入する空白だけを許す。離れた列にはタブを挟む。
+const _dot = r'[ 　]*\.[ 　]*';
+const _at = r'[ 　]*@[ 　]*';
 final _email = RegExp(
-  '(?<![a-zA-Z0-9_+@.-])$_atom(?:\\.$_atom)*@(?:$_label\\.)+[a-zA-Z]{2,}'
+  '(?<![a-zA-Z0-9_+@.-])$_atom(?:$_dot$_atom)*$_at(?:$_label$_dot)+[a-zA-Z]{2,}'
   r'(?![a-zA-Z0-9_@-])',
 );
 
@@ -33,7 +36,7 @@ List<RegionCandidate> emailCandidates(
     for (final glyph in line) {
       final box = glyph.bounds;
       if (previous != null && _separated(previous, box)) {
-        text.write(' ');
+        text.write('\t');
         positions.add(Rect.zero);
       }
       // 全角の変換は1文字ずつ行い、一致位置と元の文字枠を対応させる。
@@ -46,14 +49,11 @@ List<RegionCandidate> emailCandidates(
       previous = box;
     }
     for (final match in _email.allMatches(text.toString())) {
-      var box = positions[match.start];
-      for (var i = match.start + 1; i < match.end; i++) {
-        box = box.expandToInclude(positions[i]);
-      }
-      final region = HideRegion.fromRect(
-        box,
-        imageWidth: width,
-        imageHeight: height,
+      final region = textRegion(
+        positions.getRange(match.start, match.end),
+        width,
+        height,
+        padding: 0,
       );
       if (region != null) {
         candidates.add(

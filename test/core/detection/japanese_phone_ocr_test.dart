@@ -3,6 +3,7 @@ import 'package:camereon/core/detection/japanese_address_detector.dart';
 import 'package:camereon/core/detection/japanese_phone_number_detector.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/photo_images.dart';
+import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/analysis_pixels.dart';
 import 'package:camereon/services/text_recognizer.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,46 @@ void main() {
   final messenger =
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+  test('単語全体に同じ枠が返っても四隅で傾きを復元し、不正な四隅なら矩形で隠す', () async {
+    const address = 'team@example.com';
+    final photo = SourcePhoto(
+      bytes: img.encodePng(img.Image(width: 400, height: 200)),
+      width: 400,
+      height: 200,
+    );
+    for (final corners in [
+      [20, 10, 140, 58, 134, 73, 14, 25],
+      [20, 10, 140, 58, 134, 73, 134, 73],
+      [1, 2, 3],
+    ]) {
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => {
+          'lines': [
+            [
+              for (final char in address.split(''))
+                {
+                  'text': char,
+                  'box': [14, 10, 140, 73],
+                  'corners': corners,
+                },
+            ],
+          ],
+        },
+      );
+      final result = await JapaneseAddressDetector(
+        recognizer: PlatformTextRecognizer(channel: channel),
+        pixels: (photo) => rawThumbnail(photo, 200),
+        addressMode: AddressDetectionMode.off,
+      ).detect(photo);
+      final r = result.candidates.single.region;
+      expect(r.contains(const Offset(40, 24)), isTrue);
+      expect(r.contains(const Offset(270, 135)), isTrue);
+      final tilted = corners.last == 25;
+      expect(r.shape, tilted ? HideShape.polygon : HideShape.rectangle);
+      expect(r.contains(const Offset(50, 120)), !tilted);
+    }
+  });
   test('縮小画像のメールの文字枠を元写真に戻す', () async {
     var calls = 0;
     messenger.setMockMethodCallHandler(channel, (call) async {
