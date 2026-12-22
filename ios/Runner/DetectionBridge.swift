@@ -123,10 +123,12 @@ final class DetectionBridge {
         let bottom = min(Double(pixels.height), (1 - box.minY) * Double(pixels.height))
         if left < right && top < bottom {
           // 単語内の各文字に同じ枠が返っても、傾きを失わないようにする。
-          let corners = [frame.topLeft, frame.topRight, frame.bottomRight, frame.bottomLeft]
-            .flatMap { point in
-              [Double(point.x) * Double(pixels.width), (1 - Double(point.y)) * Double(pixels.height)]
-            }
+          let points: [CGPoint] = [frame.topLeft, frame.topRight, frame.bottomRight, frame.bottomLeft]
+          var corners = [Double]()
+          for point in points {
+            corners.append(Double(point.x) * Double(pixels.width))
+            corners.append((1.0 - Double(point.y)) * Double(pixels.height))
+          }
           glyphs.append(["text": String(candidate.string[start..<end]),
                          "box": [left, top, right, bottom], "corners": corners])
         }
