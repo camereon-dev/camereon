@@ -47,103 +47,105 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(backgroundColor: Colors.black, title: const Text('設定')),
-      body: ListenableBuilder(
-        listenable: _settings,
-        builder: (context, _) => Column(
-          children: [
-            if (_settings.saveFailed)
-              MaterialBanner(
-                content: Semantics(
-                  liveRegion: true,
-                  child: const Text('設定を保存できませんでした。アプリを閉じると変更が失われます。'),
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: _settings.retrySave,
-                    child: const Text('再試行'),
+      body: _SettingsBody(
+        child: ListenableBuilder(
+          listenable: _settings,
+          builder: (context, _) => Column(
+            children: [
+              if (_settings.saveFailed)
+                MaterialBanner(
+                  content: Semantics(
+                    liveRegion: true,
+                    child: const Text('設定を保存できませんでした。アプリを閉じると変更が失われます。'),
                   ),
-                ],
-              ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.only(bottom: 24),
-                children: [
-                  const _Heading('自動で隠す'),
-                  ListTile(
-                    title: const Text('住所'),
-                    subtitle: Text(_settings.current.addressMode.label),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) =>
-                            _AddressSettingsScreen(settings: _settings),
+                  actions: [
+                    TextButton(
+                      onPressed: _settings.retrySave,
+                      child: const Text('再試行'),
+                    ),
+                  ],
+                ),
+              Expanded(
+                child: ListView(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  children: [
+                    const _Heading('自動で隠す'),
+                    ListTile(
+                      title: const Text('住所'),
+                      subtitle: Text(_settings.current.addressMode.label),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              _AddressSettingsScreen(settings: _settings),
+                        ),
                       ),
                     ),
-                  ),
-                  for (final kind in autoHideChoices)
+                    for (final kind in autoHideChoices)
+                      SwitchListTile(
+                        key: ValueKey('auto-hide-${kind.name}'),
+                        title: Text(kind.label),
+                        value: _settings.current.autoHideKinds.contains(kind),
+                        onChanged: (hide) => _settings.setAutoHide(kind, hide),
+                      ),
+                    const _Heading('カメラ'),
+                    const _Heading(
+                      '解像度',
+                      sub: true,
+                      note: '端末が対応していない場合は、近い解像度で撮影します。',
+                    ),
+                    RadioGroup<CameraResolution>(
+                      groupValue: _settings.current.resolution,
+                      onChanged: (resolution) {
+                        if (resolution == null) return;
+                        _settings.setResolution(resolution);
+                      },
+                      child: Column(
+                        children: [
+                          for (final resolution in CameraResolution.values)
+                            _resolutionTile(resolution),
+                        ],
+                      ),
+                    ),
                     SwitchListTile(
-                      key: ValueKey('auto-hide-${kind.name}'),
-                      title: Text(kind.label),
-                      value: _settings.current.autoHideKinds.contains(kind),
-                      onChanged: (hide) => _settings.setAutoHide(kind, hide),
+                      key: const ValueKey('camera-grid-setting'),
+                      title: const Text('グリッド'),
+                      subtitle: const Text('プレビューに縦横3分割の線を表示します'),
+                      value: _settings.current.showGrid,
+                      onChanged: _settings.setShowGrid,
                     ),
-                  const _Heading('カメラ'),
-                  const _Heading(
-                    '解像度',
-                    sub: true,
-                    note: '端末が対応していない場合は、近い解像度で撮影します。',
-                  ),
-                  RadioGroup<CameraResolution>(
-                    groupValue: _settings.current.resolution,
-                    onChanged: (resolution) {
-                      if (resolution == null) return;
-                      _settings.setResolution(resolution);
-                    },
-                    child: Column(
-                      children: [
-                        for (final resolution in CameraResolution.values)
-                          _resolutionTile(resolution),
-                      ],
-                    ),
-                  ),
-                  SwitchListTile(
-                    key: const ValueKey('camera-grid-setting'),
-                    title: const Text('グリッド'),
-                    subtitle: const Text('プレビューに縦横3分割の線を表示します'),
-                    value: _settings.current.showGrid,
-                    onChanged: _settings.setShowGrid,
-                  ),
-                  const _Heading('アプリ情報'),
-                  if (widget.onOpenSample case final open?)
+                    const _Heading('アプリ情報'),
+                    if (widget.onOpenSample case final open?)
+                      ListTile(
+                        key: const ValueKey('open-sample'),
+                        title: const Text('サンプルで試す'),
+                        subtitle: const Text('架空の宛名ラベルで、隠す流れを試せます'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          Navigator.of(context).pop();
+                          open();
+                        },
+                      ),
                     ListTile(
-                      key: const ValueKey('open-sample'),
-                      title: const Text('サンプルで試す'),
-                      subtitle: const Text('架空の宛名ラベルで、隠す流れを試せます'),
+                      title: const Text('データ出典・ライセンス'),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () {
-                        Navigator.of(context).pop();
-                        open();
+                        _settings.prepareLicenses();
+                        showLicensePage(
+                          context: context,
+                          applicationName: 'camereon',
+                        );
                       },
                     ),
-                  ListTile(
-                    title: const Text('データ出典・ライセンス'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
-                      _settings.prepareLicenses();
-                      showLicensePage(
-                        context: context,
-                        applicationName: 'camereon',
-                      );
-                    },
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: const AppVersion(),
-                  ),
-                ],
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: const AppVersion(),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -212,22 +214,41 @@ class _AddressSettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
     backgroundColor: Colors.black,
     appBar: AppBar(backgroundColor: Colors.black, title: const Text('住所')),
-    body: ListenableBuilder(
-      listenable: settings,
-      builder: (_, _) => RadioGroup<AddressDetectionMode>(
-        groupValue: settings.current.addressMode,
-        onChanged: (mode) {
-          if (mode != null) settings.setAddressMode(mode);
-        },
-        child: ListView(
-          children: [
-            for (final mode in AddressDetectionMode.values)
-              RadioListTile<AddressDetectionMode>(
-                value: mode,
-                title: Text(mode.label),
-              ),
-          ],
+    body: _SettingsBody(
+      child: ListenableBuilder(
+        listenable: settings,
+        builder: (_, _) => RadioGroup<AddressDetectionMode>(
+          groupValue: settings.current.addressMode,
+          onChanged: (mode) {
+            if (mode != null) settings.setAddressMode(mode);
+          },
+          child: ListView(
+            children: [
+              for (final mode in AddressDetectionMode.values)
+                RadioListTile<AddressDetectionMode>(
+                  value: mode,
+                  title: Text(mode.label),
+                ),
+            ],
+          ),
         ),
+      ),
+    ),
+  );
+}
+
+/// 横画面や大きな端末でも、スイッチと設定名が離れすぎないようにする。
+class _SettingsBody extends StatelessWidget {
+  const _SettingsBody({required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    top: false,
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: child,
       ),
     ),
   );
