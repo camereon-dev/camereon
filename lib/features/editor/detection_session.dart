@@ -14,6 +14,7 @@ const textKinds = {
   CandidateKind.address,
   CandidateKind.phone,
   CandidateKind.email,
+  CandidateKind.customWord,
 };
 
 /// 顔の検出の状態。[interrupted]（裏に回った・編集画面を閉じた）と [failed] はやり直せる。

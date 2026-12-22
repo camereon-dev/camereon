@@ -96,8 +96,15 @@ class AppServices {
   final SystemSettingsService systemSettings;
   final AppInfoService appInfo;
 
-  /// [text] を使って、1枚の写真から住所・番号・メールアドレスを探す。
-  RegionDetector textDetector(AddressDetectionMode mode) =>
+  /// [text] を使って、1枚の写真から住所・番号・メール・登録ワードを探す。
+  RegionDetector textDetector(
+    AddressDetectionMode mode, {
+    List<String> customWords = const [],
+  }) =>
       _textDetector?.call(mode) ??
-      JapaneseAddressDetector(recognizer: text, addressMode: mode);
+      JapaneseAddressDetector(
+        recognizer: text,
+        addressMode: mode,
+        customWords: customWords,
+      );
 }

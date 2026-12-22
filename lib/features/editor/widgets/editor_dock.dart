@@ -9,6 +9,7 @@ const _kindIcons = <CandidateKind, IconData>{
   CandidateKind.address: Icons.home_rounded,
   CandidateKind.phone: Icons.numbers_rounded,
   CandidateKind.email: Icons.email_rounded,
+  CandidateKind.customWord: Icons.text_fields_rounded,
   CandidateKind.face: Icons.face_rounded,
 };
 

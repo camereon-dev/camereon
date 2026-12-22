@@ -11,6 +11,9 @@ const autoHideChoices = [
   CandidateKind.face,
 ];
 
+const maxCustomWords = 100;
+const maxCustomWordLength = 100;
+
 /// カメラの撮影解像度。その大きさがない端末では、いちばん近いものを使う。
 enum CameraResolution { hd, fullHd, uhd }
 
@@ -21,6 +24,7 @@ class AppSettings {
     this.resolution = CameraResolution.fullHd,
     this.showGrid = false,
     this.addressMode = AddressDetectionMode.placeNames,
+    this.customWords = const [],
   });
 
   /// 知らない項目や壊れた項目は既定値のままにする。
@@ -29,6 +33,7 @@ class AppSettings {
     final autoHide = json['autoHide'];
     final resolution = json['resolution'];
     final grid = json['grid'];
+    final customWords = json['customWords'];
     return AppSettings(
       autoHideDisabled: {
         if (autoHide is Map)
@@ -46,6 +51,9 @@ class AppSettings {
         orElse: () => CameraResolution.fullHd,
       ),
       showGrid: grid is bool && grid,
+      customWords: _normalizeCustomWords(
+        customWords is List ? customWords : const [],
+      ),
     );
   }
 
@@ -57,6 +65,9 @@ class AppSettings {
 
   /// カメラのプレビューに重ねる三分割の線。
   final bool showGrid;
+
+  /// OCR で見つけると自動で隠す登録ワード。
+  final List<String> customWords;
 
   /// 利用者が写真を見る前に、編集画面が隠しておく種類。
   Set<CandidateKind> get autoHideKinds => {
@@ -82,22 +93,31 @@ class AppSettings {
           : autoHideDisabled.union({kind}),
       resolution: resolution,
       showGrid: showGrid,
+      customWords: customWords,
     );
   }
 
+  AppSettings withCustomWords(List<String> words) =>
+      copyWith(customWords: words);
+
   AppSettings copyWith({
     AddressDetectionMode? addressMode,
+    Set<CandidateKind>? autoHideDisabled,
     CameraResolution? resolution,
     bool? showGrid,
+    List<String>? customWords,
   }) => AppSettings(
     addressMode: addressMode ?? this.addressMode,
-    autoHideDisabled: autoHideDisabled,
+    autoHideDisabled: autoHideDisabled ?? this.autoHideDisabled,
     resolution: resolution ?? this.resolution,
     showGrid: showGrid ?? this.showGrid,
+    customWords: customWords == null
+        ? this.customWords
+        : _normalizeCustomWords(customWords),
   );
 
   Map<String, Object?> toJson() => {
-    'version': 2,
+    'version': 3,
     'addressMode': addressMode.name,
     'autoHide': {
       for (final kind in autoHideChoices)
@@ -105,6 +125,7 @@ class AppSettings {
     },
     'resolution': resolution.name,
     'grid': showGrid,
+    'customWords': customWords,
   };
 
   @override
@@ -113,7 +134,8 @@ class AppSettings {
       setEquals(other.autoHideDisabled, autoHideDisabled) &&
       other.addressMode == addressMode &&
       other.resolution == resolution &&
-      other.showGrid == showGrid;
+      other.showGrid == showGrid &&
+      listEquals(other.customWords, customWords);
 
   @override
   int get hashCode => Object.hash(
@@ -121,5 +143,20 @@ class AppSettings {
     Object.hashAllUnordered(autoHideDisabled),
     resolution,
     showGrid,
+    Object.hashAll(customWords),
   );
+}
+
+List<String> _normalizeCustomWords(Iterable<Object?> words) {
+  final result = <String>[];
+  final seen = <String>{};
+  for (final word in words) {
+    if (word is! String) continue;
+    final trimmed = word.trim();
+    if (trimmed.isEmpty || trimmed.length > maxCustomWordLength) continue;
+    if (!seen.add(trimmed.toLowerCase())) continue;
+    result.add(trimmed);
+    if (result.length == maxCustomWords) break;
+  }
+  return List.unmodifiable(result);
 }

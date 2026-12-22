@@ -88,6 +88,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         value: _settings.current.autoHideKinds.contains(kind),
                         onChanged: (hide) => _settings.setAutoHide(kind, hide),
                       ),
+                    ListTile(
+                      key: const ValueKey('custom-words-setting'),
+                      title: const Text('カスタム除外ワード'),
+                      subtitle: Text(
+                        '${_settings.current.customWords.length}件登録中',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              _CustomWordsSettingsScreen(settings: _settings),
+                        ),
+                      ),
+                    ),
                     const _Heading('カメラ'),
                     const _Heading(
                       '解像度',
@@ -231,6 +245,124 @@ class _AddressSettingsScreen extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _CustomWordsSettingsScreen extends StatefulWidget {
+  const _CustomWordsSettingsScreen({required this.settings});
+  final SettingsViewModel settings;
+
+  @override
+  State<_CustomWordsSettingsScreen> createState() =>
+      _CustomWordsSettingsScreenState();
+}
+
+class _CustomWordsSettingsScreenState
+    extends State<_CustomWordsSettingsScreen> {
+  final _word = TextEditingController();
+  String? _error;
+
+  @override
+  void dispose() {
+    _word.dispose();
+    super.dispose();
+  }
+
+  void _addWord() {
+    final value = _word.text.trim();
+    final words = widget.settings.current.customWords;
+    if (value.isEmpty) {
+      setState(() => _error = '隠したい言葉を入力してください');
+      return;
+    }
+    if (value.length > maxCustomWordLength) {
+      setState(() => _error = '$maxCustomWordLength文字以内で入力してください');
+      return;
+    }
+    if (words.any((word) => word.toLowerCase() == value.toLowerCase())) {
+      setState(() => _error = 'この言葉は登録済みです');
+      return;
+    }
+    if (words.length >= maxCustomWords) {
+      setState(() => _error = '登録できるのは最大$maxCustomWords件です');
+      return;
+    }
+    widget.settings.setCustomWords([...words, value]);
+    _word.clear();
+    setState(() => _error = null);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.black,
+    appBar: AppBar(
+      backgroundColor: Colors.black,
+      title: const Text('カスタム除外ワード'),
+    ),
+    body: _SettingsBody(
+      child: ListenableBuilder(
+        listenable: widget.settings,
+        builder: (_, _) => ListView(
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            if (widget.settings.saveFailed)
+              MaterialBanner(
+                content: const Text('設定を保存できませんでした。アプリを閉じると変更が失われます。'),
+                actions: [
+                  TextButton(
+                    onPressed: widget.settings.retrySave,
+                    child: const Text('再試行'),
+                  ),
+                ],
+              ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 20, 16, 8),
+              child: Text('登録した言葉が写真内で見つかると、自動で隠します。'),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                key: const ValueKey('custom-word-input'),
+                controller: _word,
+                maxLength: maxCustomWordLength,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _addWord(),
+                decoration: InputDecoration(
+                  labelText: '隠したい言葉',
+                  errorText: _error,
+                  suffixIcon: IconButton(
+                    key: const ValueKey('add-custom-word'),
+                    tooltip: '追加',
+                    onPressed: _addWord,
+                    icon: const Icon(Icons.add),
+                  ),
+                ),
+              ),
+            ),
+            if (widget.settings.current.customWords.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('登録した言葉はありません'),
+              )
+            else
+              for (final word in widget.settings.current.customWords)
+                ListTile(
+                  key: ValueKey('custom-word-${word.toLowerCase()}'),
+                  title: Text(word),
+                  trailing: IconButton(
+                    tooltip: '削除',
+                    icon: const Icon(Icons.close),
+                    onPressed: () => widget.settings.setCustomWords(
+                      widget.settings.current.customWords
+                          .where((current) => current != word)
+                          .toList(),
+                    ),
+                  ),
+                ),
+          ],
         ),
       ),
     ),
