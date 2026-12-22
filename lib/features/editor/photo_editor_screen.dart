@@ -15,6 +15,7 @@ import 'live_stroke.dart';
 import 'photo_editor_view_model.dart';
 import 'widgets/brush_loupe.dart';
 import 'widgets/editor_canvas.dart';
+import 'widgets/editor_dialogs.dart';
 import 'widgets/editor_dock.dart';
 import 'widgets/editor_layout.dart';
 import 'widgets/editor_status_bar.dart';
@@ -141,76 +142,28 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (changed) unawaited(HapticFeedback.selectionClick());
   }
 
-  void _toggle(RegionCandidate frame) => _feedback(_editor.toggle({frame}));
-
-  void _tapFrames(List<RegionCandidate> hits) {
-    if (_stamping) {
-      _feedback(_editor.targetFrame(hits.first));
-      return;
-    }
+  Future<void> _tapFrames(List<RegionCandidate> hits) async {
     final coincident = hits
         .where((c) => c.region == hits.first.region)
         .toList();
-    if (coincident.length == 1) {
-      _toggle(hits.first);
-      return;
-    }
-    // 同じ位置に重なった枠も1つずつ選べるよう、そのときだけ一覧を出す
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      builder: (context) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: PhotoGlass(
-            radius: 28,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                for (final c in coincident)
-                  ListTile(
-                    title: Text(
-                      '${c.kind.label}を${_editor.selected.contains(c) ? '表示する' : '隠す'}',
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                    trailing: Icon(
-                      _editor.selected.contains(c)
-                          ? Icons.check_circle_rounded
-                          : Icons.circle_outlined,
-                      color: glassMint,
-                    ),
-                    onTap: () {
-                      _toggle(c);
-                      Navigator.pop(context);
-                    },
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    final chosen = coincident.length == 1
+        ? hits.first
+        : await chooseFrame(
+            context,
+            coincident,
+            selected: _editor.selected,
+            stamping: _stamping,
+          );
+    if (chosen == null || !mounted) return;
+    _feedback(
+      _stamping ? _editor.targetFrame(chosen) : _editor.toggle({chosen}),
     );
   }
 
   Future<void> _retake() async {
     if (_editor.busy) return;
     if (_editor.edited && !_editor.saved) {
-      final discard = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('編集を破棄しますか？'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('編集を続ける'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('破棄する'),
-            ),
-          ],
-        ),
-      );
+      final discard = await confirmDiscard(context);
       if (discard != true || !mounted) return;
     }
     _editor.close();
@@ -248,23 +201,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen>
     if (_editor.scanIncomplete) {
       // 検出に失敗しても保存はできるが、うっかり保存しないよう確かめる
       final retryAvailable = _editor.canRetry;
-      final choice = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('一部を検出できませんでした'),
-          content: const Text('隠し忘れがないか確認してから保存してください。'),
-          actions: [
-            TextButton(
-              onPressed: () =>
-                  Navigator.pop(context, retryAvailable ? false : null),
-              child: Text(retryAvailable ? 'もう一度検出' : '編集に戻る'),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('このまま保存'),
-            ),
-          ],
-        ),
+      final choice = await confirmPartialSave(
+        context,
+        retryAvailable: retryAvailable,
       );
       if (!mounted) return;
       if (choice == false) _retry();
