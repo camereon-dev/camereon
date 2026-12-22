@@ -5,7 +5,11 @@ import '../detection/region_detector.dart';
 
 /// 設定画面で自動で隠すかを選べる種類（表示順）。
 /// ここに足すとスイッチが増え、全員オンから始まる。
-const autoHideChoices = [CandidateKind.phone, CandidateKind.face];
+const autoHideChoices = [
+  CandidateKind.phone,
+  CandidateKind.email,
+  CandidateKind.face,
+];
 
 /// カメラの撮影解像度。その大きさがない端末では、いちばん近いものを使う。
 enum CameraResolution { hd, fullHd, uhd }

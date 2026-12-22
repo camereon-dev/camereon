@@ -3,13 +3,11 @@ import 'dart:ui';
 
 import '../photo/hide_region.dart';
 
-/// The face's region in the source photo, from detector coordinates.
-///
-/// With a [contour] (the face outline), the region follows it, widened by
-/// [margin] around its centre. Otherwise it is the oval inscribed in [bounds]
-/// widened by [margin] on each side. Either shape keeps its true size when the
-/// face runs off the edge of the photo and is cut by the edge, so a cropped
-/// face stays face-shaped instead of shrinking into a small full oval.
+import '../photo/polygon.dart';
+
+export '../photo/polygon.dart' show clipPolygonToRect;
+
+/// 元写真に戻した輪郭を広げ、顔が見切れたときも元の形のまま端で切る。
 HideRegion? restoreFaceRegion(
   Rect bounds, {
   List<Offset>? contour,
@@ -41,8 +39,7 @@ HideRegion? restoreFaceRegion(
       contour.every((p) => p.dx.isFinite && p.dy.isFinite)) {
     final points = [for (final p in contour) Offset(p.dx * x, p.dy * y)];
     final centre = points.reduce((a, b) => a + b) / points.length.toDouble();
-    // The outline runs along the hairline and jaw; widen it a little so the
-    // edge of the face, ears and hairline are covered too.
+    // 生え際や耳まで隠すため、輪郭より少し広げる。
     final grown = [
       for (final p in points) centre + (p - centre) * (1 + margin * 1.5),
     ];
@@ -73,7 +70,7 @@ HideRegion? restoreFaceRegion(
       imageHeight: sourceHeight,
     );
   }
-  // Cut the full-size oval at the photo's edge rather than shrinking it.
+  // 見切れた顔の楕円が縮まないようにする。
   const steps = 48;
   final cut = clipPolygonToRect([
     for (var i = 0; i < steps; i++)
@@ -94,37 +91,3 @@ HideRegion? restoreFaceRegion(
         imageHeight: sourceHeight,
       );
 }
-
-/// The part of [polygon] inside [rect] (Sutherland–Hodgman). Unlike clamping
-/// each point, this keeps the shape's true edge where it leaves the rect.
-List<Offset> clipPolygonToRect(List<Offset> polygon, Rect rect) {
-  var points = polygon;
-  for (final (inside, cross)
-      in <(bool Function(Offset), Offset Function(Offset, Offset))>[
-        ((p) => p.dx >= rect.left, (a, b) => _atX(a, b, rect.left)),
-        ((p) => p.dx <= rect.right, (a, b) => _atX(a, b, rect.right)),
-        ((p) => p.dy >= rect.top, (a, b) => _atY(a, b, rect.top)),
-        ((p) => p.dy <= rect.bottom, (a, b) => _atY(a, b, rect.bottom)),
-      ]) {
-    if (points.isEmpty) break;
-    final next = <Offset>[];
-    for (var i = 0; i < points.length; i++) {
-      final current = points[i];
-      final previous = points[(i + points.length - 1) % points.length];
-      if (inside(current)) {
-        if (!inside(previous)) next.add(cross(previous, current));
-        next.add(current);
-      } else if (inside(previous)) {
-        next.add(cross(previous, current));
-      }
-    }
-    points = next;
-  }
-  return points;
-}
-
-Offset _atX(Offset a, Offset b, double x) =>
-    Offset(x, a.dy + (b.dy - a.dy) * (x - a.dx) / (b.dx - a.dx));
-
-Offset _atY(Offset a, Offset b, double y) =>
-    Offset(a.dx + (b.dx - a.dx) * (y - a.dy) / (b.dy - a.dy), y);

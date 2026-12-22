@@ -5,12 +5,13 @@ import '../photo/hide_region.dart';
 import '../photo/photo_images.dart';
 import 'address_detection_mode.dart';
 import 'region_detector.dart';
+import 'email_detector.dart';
 import 'place_name_dictionary.dart';
 import 'japanese_phone_number_detector.dart';
 import 'text_recognizer.dart';
+import 'text_region.dart';
 
-/// Finds addresses and phone numbers in recognized text. The OCR itself is
-/// the injected [TextRecognizer]; this class only decides what to hide.
+/// 端末の OCR 結果から、住所・番号・メールアドレスの候補をまとめて返す。
 class JapaneseAddressDetector implements RegionDetector {
   JapaneseAddressDetector({
     required this._recognizer,
@@ -32,29 +33,22 @@ class JapaneseAddressDetector implements RegionDetector {
           : await PlaceNameDictionary.load();
       final pixels = await _pixels(photo);
       final text = await _recognizer.recognize(pixels);
-      // Back from the analysed pixels to the photo's own coordinates.
+      // マスクを元写真に焼き込めるよう、先にすべての文字枠の座標を戻す。
       final sx = photo.width / pixels.width;
       final sy = photo.height / pixels.height;
       final lines = [
         for (final line in text.lines)
           [
             for (final g in line)
-              AddressGlyph(
-                g.text,
-                Rect.fromLTRB(
-                  g.box.left * sx,
-                  g.box.top * sy,
-                  g.box.right * sx,
-                  g.box.bottom * sy,
-                ),
-              ),
+              AddressGlyph(g.text, scaleTextBox(g.box, sx, sy)),
           ],
       ];
+      final glyphs = [
+        for (final line in lines)
+          [for (final g in line) (text: g.text, bounds: g.bounds)],
+      ];
       final phones = japanesePhoneNumberCandidates(
-        [
-          for (final line in lines)
-            [for (final g in line) (text: g.text, bounds: g.bounds)],
-        ],
+        glyphs,
         photo.width,
         photo.height,
       );
@@ -68,20 +62,14 @@ class JapaneseAddressDetector implements RegionDetector {
             mode: addressMode,
           ).where(
             (address) => !phones.any((phone) {
-              final a = address.region.toRect();
-              final p = phone.region.toRect();
-              final overlap = a.intersect(p);
-              final area = overlap.isEmpty
-                  ? 0.0
-                  : overlap.width * overlap.height;
-              // An automatic number can contain a postal-code fragment.
-              // An optional number replaces only a nearly identical box.
-              return area >= a.width * a.height * .8 &&
-                  (phone.automaticallySelected ||
-                      area >= p.width * p.height * .8);
+              final overlap = textOverlap(address.region, phone.region);
+              // 任意の番号は住所とほぼ同じ範囲のときだけ置き換える。
+              return overlap.first >= .8 &&
+                  (phone.automaticallySelected || overlap.second >= .8);
             }),
           ),
           ...phones,
+          ...emailCandidates(glyphs, photo.width, photo.height),
         ],
         truncated: text.truncated || phones.length >= 100,
       );
@@ -108,8 +96,7 @@ const _prefectures =
 const _name = r'[一-龯々ヶケぁ-んァ-ヶー]';
 const _kanjiDigit = '[一二三四五六七八九十百〇]';
 const _number = '(?:[0-9]|$_kanjiDigit)+';
-// Prefer a complete address where available; standalone components are added
-// below without putting overlapping controls over that complete address.
+// 複数の枠が同じ文字に重ならないよう、完全な住所を優先する。
 final _address = RegExp(
   '(?:(?:$_prefectures)\\n?$_name{1,24}?[市区町村]\\n?|'
   '$_name{2,10}?[市区町村])'
@@ -132,14 +119,13 @@ final _explicitLot = RegExp(
   '[0-9]{1,4}(?:-[0-9]{1,4}){1,2}|$_kanjiDigit{1,4}(?:-$_kanjiDigit{1,4}){1,2}',
 );
 final _labelledLot = RegExp('^$_number\$');
-// Aza/oaza/koaza components may appear without a municipality or lot number.
-// Match a complete field, so ordinary words such as 文字 and 数字 do not match.
+// 「文字」などを拾わないよう、字名の単独表記は項目全体で判定する。
 final _aza = RegExp(
   '^(?:大字|小字|字)(?![のをがはにでと])$_name{1,30}'
   '(?:$_number(?:(?:丁目|番地?|号|の|-)$_number)*(?:丁目|番地?|号)?)?\$',
 );
 final _postcode = RegExp(r'^[0-9]{3}-[0-9]{4}$');
-// Do not extract seven digits from a longer phone number or identifier.
+// 番号の途中を郵便番号と誤認しないようにする。
 final _postalMention = RegExp(
   r'(?<![0-9A-Za-z-])〒?[0-9]{3}-?[0-9]{4}(?![0-9A-Za-z-])',
 );
@@ -147,8 +133,7 @@ final _numericDate = RegExp(r'^(?:19|20)[0-9]{2}-[0-9]{1,2}-[0-9]{1,2}$');
 
 typedef _AddressSpan = ({int start, int end});
 
-// A second, recall-oriented pass finds mentions outside address fields. Keep
-// hiragana prose boundaries instead of requiring a complete address or line.
+// ひらがなの境界を使い、文章中の地名も拾う。
 const _mentionKanji = r'[一-龯々ヶケァ-ヶー]';
 final _placeMention = RegExp(
   '(?:[ぁ-ん]{0,8}$_mentionKanji{1,20}?|[ぁ-ん]{1,8}?)[市区郡町村]',
@@ -194,7 +179,7 @@ List<_AddressSpan> _mentions(String text) {
   return result;
 }
 
-// Parsing uses textual boundaries; coordinates always come from OCR glyphs.
+// 判定には文字の境界、位置には OCR の枠を使う。
 final _city = RegExp('^$_name{1,20}?市');
 final _ward = RegExp('^$_name{1,20}?区');
 final _county = RegExp('^$_name{1,20}?郡');
@@ -209,7 +194,7 @@ final _otherField = RegExp(
   caseSensitive: false,
 );
 
-/// Empty means that a whole field cannot safely be treated as an address.
+/// 項目全体を住所と判断できない場合は空にする。
 List<_AddressSpan> _components(String value, {bool continuation = false}) {
   final parts = <_AddressSpan>[];
   var cursor = 0;
@@ -222,7 +207,7 @@ List<_AddressSpan> _components(String value, {bool continuation = false}) {
     final match = pattern.matchAsPrefix(value.substring(cursor));
     if (match == null) return false;
     var length = match.end;
-    // 四日市市 and similar names contain the administrative suffix twice.
+    // 四日市市のように「市」が重なる地名がある。
     if (cursor + length < value.length &&
         value[cursor + length] == value[cursor + length - 1]) {
       length++;
@@ -278,8 +263,7 @@ List<_AddressSpan> _components(String value, {bool continuation = false}) {
   return parts;
 }
 
-// Examine consecutive OCR fields in reading order. Unrelated text or a layout
-// break ends the run, even if another place name is nearby.
+// 無関係な語や配置の切れ目を越えて次の地名をつなげない。
 enum _FieldKind { address, label, aza, place, locality, lot, number }
 
 typedef _AddressField = ({
@@ -297,9 +281,7 @@ final _nextFieldLabel = RegExp(
 final _lotProse = RegExp(r'^[でにはへを.。、,・(（]');
 final _bareLot = RegExp(r'^[0-9]{1,5}$');
 
-// A prefecture, a municipality and a locality may arrive as one OCR field.
-// Validate the entire field so a sentence starting with a prefecture is not
-// treated as a place name.
+// 地名で始まる文章と区別するため、連続した地名は項目全体で確かめる。
 bool _isCompoundLocality(String value, PlaceNameDictionary? dictionary) {
   final prefecture = _prefecture.matchAsPrefix(value);
   if (prefecture == null) return false;
@@ -329,13 +311,12 @@ List<_AddressSpan> _nearbyAddressParts(
   final leadingLots = <_AddressField>[];
   final run = <_AddressField>[];
   void finish() {
-    // A standalone name and number are insufficient without a more specific
-    // clue (an explicit aza, formatted lot, address label or known address).
+    // 単なる名前と数字の組み合わせは、住所だと判断する手がかりが必要。
     final selected = <int>{};
     for (var i = 0; i < run.length; i++) {
       final kind = run[i].kind;
       if (kind == _FieldKind.address || kind == _FieldKind.label) {
-        // At most two neighboring fields per side (e.g. name and lot).
+        // 地名と番地など、左右の近い項目だけを参照する。
         selected.addAll([i - 2, i - 1, i + 1, i + 2]);
       }
       if (i == 0) continue;
@@ -458,8 +439,7 @@ List<_AddressSpan> _nearbyAddressParts(
     start = end;
   }
   finish();
-  // Vision can emit a wrapped lot before its locality, with unrelated OCR
-  // observations in between. Resolve only an unambiguous next-row match.
+  // Vision が折り返した番地を先に返すため、次の行が一意に決まる場合だけ結ぶ。
   for (final locality in localities) {
     final upper = locality.bounds;
     final matches = leadingLots.where((lot) {
@@ -483,8 +463,7 @@ String _normalize(String value) => String.fromCharCodes(
   value.runes.map((r) => r >= 0xFF01 && r <= 0xFF5E ? r - 0xFEE0 : r),
 ).replaceAll(RegExp(r'[ \t\u3000]'), '').replaceAll(RegExp('[‐‑‒–—―−]'), '-');
 
-/// OCR bounds, not estimated character widths, define the masks. A match is
-/// split by physical line so a wrapped address never masks the space between.
+/// 折り返しの余白まで隠さないよう、物理的な行ごとに範囲を作る。
 List<RegionCandidate> japaneseAddressCandidates(
   List<List<AddressGlyph>> lines,
   int width,
@@ -536,8 +515,7 @@ List<RegionCandidate> japaneseAddressCandidates(
   for (final match in _address.allMatches(normalizedText)) {
     if (_nonAddressUnit.hasMatch(normalizedText.substring(match.end))) continue;
     final value = match.group(0)!;
-    // A generic city/ward match must not consume a preceding address label or
-    // recipient when an exact prefecture name gives us a better start offset.
+    // 都道府県名の前にある宛名やラベルまで隠さないようにする。
     final prefecture = _prefecture.firstMatch(value);
     final start =
         match.start + (prefecture?.start ?? _label.firstMatch(value)?.end ?? 0);
@@ -548,7 +526,7 @@ List<RegionCandidate> japaneseAddressCandidates(
         bounds[p.line] = bounds[p.line]?.expandToInclude(p.rect) ?? p.rect;
       }
     }
-    // Join only adjacent lines of the same address, never unrelated columns.
+    // 別の列を巻き込まないよう、隣り合う行だけを結ぶ。
     final boxes = bounds.values.toList();
     if (boxes.length > 1 &&
         boxes.asMap().entries.skip(1).any((e) {
@@ -567,8 +545,7 @@ List<RegionCandidate> japaneseAddressCandidates(
       continue;
     }
     var end = match.end;
-    // Include any contiguous trailing building/room text, not just a list of
-    // building suffixes. Explicit other-field labels and OCR gaps stop it.
+    // 次の項目や空白まで、建物の種類を限定せず部屋番号も含める。
     final newline = normalizedText.indexOf('\n', end);
     var limit = newline < 0 ? normalizedText.length : newline;
     for (final cut in componentBreaks) {
@@ -588,8 +565,7 @@ List<RegionCandidate> japaneseAddressCandidates(
     for (final match in _postalMention.allMatches(normalizedText))
       (start: match.start, end: match.end),
   ];
-  // Also recognize abbreviated addresses such as 神南1-2-3, so the lot is
-  // hidden with the place name.
+  // 神南1-2-3 のような省略形も地名と番地を一緒に隠す。
   for (final place in dictionary?.matches(normalizedText) ?? <_AddressSpan>[]) {
     final lot = _explicitLot.matchAsPrefix(normalizedText, place.end);
     if (lot == null ||
@@ -617,7 +593,7 @@ List<RegionCandidate> japaneseAddressCandidates(
   bool overlaps(int start, int end) =>
       spans.any((span) => start < span.end && end > span.start);
 
-  // Prefectures have an exact vocabulary, so they can also be found in prose.
+  // 都道府県は表記が決まっているため文章中でも拾える。
   for (final match in _prefecture.allMatches(normalizedText)) {
     if (!overlaps(match.start, match.end)) {
       spans.add((start: match.start, end: match.end));
@@ -626,7 +602,7 @@ List<RegionCandidate> japaneseAddressCandidates(
 
   var offset = 0;
   for (final line in normalizedText.split('\n')) {
-    // Mask already recognized spans with separators, preserving OCR offsets.
+    // 認識済みの範囲を同じ長さの区切りにして文字位置を保つ。
     final remaining = List.generate(
       line.length,
       (i) => overlaps(offset + i, offset + i + 1) ? ' ' : line[i],
@@ -649,8 +625,7 @@ List<RegionCandidate> japaneseAddressCandidates(
       final label = _componentLabel.firstMatch(segment.value);
       final value = segment.value.substring(label?.end ?? 0);
       final start = offset + segment.start + (label?.end ?? 0);
-      // Let the mention pass isolate the name rather than hiding prose as
-      // though it were a standalone aza field.
+      // 文章全体が字名扱いになるのを避け、文章中の地名の判定に任せる。
       if (_azaMarker.matchAsPrefix(value) != null &&
           _azaProse.hasMatch(value) &&
           !_numberStart.hasMatch(value)) {
@@ -673,8 +648,7 @@ List<RegionCandidate> japaneseAddressCandidates(
         spans.add((start: start, end: start + value.length));
         continue;
       }
-      // Accept isolated municipality names (including city + ward), not any
-      // sentence containing 市/町/村 or surnames such as 田村 and 中村.
+      // 姓や文章を誤認しないよう、市区町村名だけの項目を受け付ける。
       final municipalities = _municipality.allMatches(value).toList();
       if (municipalities.isNotEmpty &&
           municipalities.first.start == 0 &&
@@ -712,7 +686,7 @@ List<RegionCandidate> japaneseAddressCandidates(
     offset += line.length + 1;
   }
 
-  // Cover place-name mentions in prose/headings as well as complete fields.
+  // 見出しや文章中の地名も拾う。
   final mentionText = List.generate(
     normalizedText.length,
     (i) => overlaps(i, i + 1) ? ' ' : normalizedText[i],
@@ -723,7 +697,7 @@ List<RegionCandidate> japaneseAddressCandidates(
 
   final splitSpans = <_AddressSpan>[];
   for (final span in spans) {
-    // Split each physical line independently; no frame bridges a line break.
+    // 改行を越えて隠さないよう、行ごとに分ける。
     var start = span.start;
     for (final line
         in normalizedText.substring(span.start, span.end).split('\n')) {
@@ -740,8 +714,7 @@ List<RegionCandidate> japaneseAddressCandidates(
       start += line.length + 1;
     }
   }
-  // Once a place name is identified, hide every other occurrence in this
-  // photo too. An explicit 字北山 also identifies bare 北山 elsewhere.
+  // 字北山が見つかったら、同じ写真内の北山も隠す。
   final names = <String>{};
   for (final span in splitSpans) {
     final value = normalizedText.substring(span.start, span.end);
@@ -768,10 +741,7 @@ List<RegionCandidate> japaneseAddressCandidates(
     }
   }
   splitSpans.sort((a, b) => a.start.compareTo(b.start));
-  // Dictionary boundaries take priority. Keep the uncovered parts of existing
-  // masks (lot numbers and trailing text) without overlapping place controls.
-  // A known lot and its trailing label remain whole controls, even if a
-  // short registered name occurs inside them (e.g. 棟 in ABC棟).
+  // 辞書の区切りを優先し、確定した番地や建物名の途中は分割しない。
   final protectedSpans = <_AddressSpan>[];
   for (var i = 0; i < splitSpans.length; i++) {
     final span = splitSpans[i];
@@ -785,8 +755,7 @@ List<RegionCandidate> japaneseAddressCandidates(
   final protectedControls = [...protectedSpans, ...postalSpans];
   bool inside(List<_AddressSpan> spans, _AddressSpan match) =>
       spans.any((span) => match.start < span.end && match.end > span.start);
-  // Single characters (日, 本, 方) and names known only as koaza (入り) are
-  // mostly ordinary words. Hide them only as part of an address.
+  // 一般語と紛らわしい一文字や小字だけの名前は住所中に限る。
   bool placeName(_AddressSpan match) {
     if (inside(splitSpans, match)) return true;
     final name = normalizedText.substring(match.start, match.end);
@@ -801,7 +770,7 @@ List<RegionCandidate> japaneseAddressCandidates(
           )
           .toList() ??
       <_AddressSpan>[];
-  // Keep the postal code as one independent control, including 〒 if present.
+  // 〒 も含めて一つの枠で選べるようにする。
   dictionarySpans.addAll(postalSpans);
   return _addressRegions(
     _mergeSpans(splitSpans, dictionarySpans),
@@ -811,7 +780,7 @@ List<RegionCandidate> japaneseAddressCandidates(
   );
 }
 
-// Keep postal and dictionary matches whole when they overlap an address.
+// 郵便番号と辞書の語は他の住所と重なっても分割しない。
 List<_AddressSpan> _mergeSpans(
   List<_AddressSpan> spans,
   List<_AddressSpan> prioritySpans,
@@ -855,19 +824,15 @@ List<RegionCandidate> _addressRegions(
 ) {
   final regions = <HideRegion>{};
   for (final span in spans) {
-    final bounds = <int, Rect>{};
+    final bounds = <int, List<Rect>>{};
     for (var i = span.start; i < span.end; i++) {
       final p = positions[i];
       if (p != null) {
-        bounds[p.line] = bounds[p.line]?.expandToInclude(p.rect) ?? p.rect;
+        (bounds[p.line] ??= []).add(p.rect);
       }
     }
-    for (final rect in bounds.values) {
-      final region = HideRegion.fromRect(
-        rect.inflate(2),
-        imageWidth: width,
-        imageHeight: height,
-      );
+    for (final boxes in bounds.values) {
+      final region = textRegion(boxes, width, height);
       if (region != null) regions.add(region);
     }
   }

@@ -37,6 +37,7 @@ class PhotoEditorScreen extends StatefulWidget {
     this.autoHideKinds = const {
       CandidateKind.address,
       CandidateKind.phone,
+      CandidateKind.email,
       CandidateKind.face,
     },
     this.onSaved,

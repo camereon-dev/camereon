@@ -2,11 +2,10 @@ import 'package:flutter/services.dart';
 
 import '../core/detection/region_detector.dart';
 import '../core/detection/text_recognizer.dart';
+import '../core/detection/text_region.dart';
 import '../core/photo/analysis_pixels.dart';
 
-/// On-device OCR: bundled ML Kit Japanese on Android, Vision on iOS. Only
-/// pixels go out and only characters with boxes come back; the reply is
-/// checked against fixed limits before use.
+/// 端末内で認識した文字と枠を検査してから検出器に渡す。
 class PlatformTextRecognizer implements TextRecognizer {
   PlatformTextRecognizer({
     MethodChannel? channel,
@@ -65,7 +64,10 @@ class PlatformTextRecognizer implements TextRecognizer {
             r.isEmpty) {
           throw const RegionDetectionException();
         }
-        glyphs.add((text: item['text'] as String, box: r));
+        glyphs.add((
+          text: item['text'] as String,
+          box: _oriented(r, item['corners']),
+        ));
       }
       lines.add(glyphs);
     }
@@ -73,5 +75,33 @@ class PlatformTextRecognizer implements TextRecognizer {
       lines: lines,
       truncated: response!['truncated'] == true,
     );
+  }
+
+  // 四隅の欠損やつぶれで範囲が小さくならないよう、元の外接矩形を残す。
+  Rect _oriented(Rect bounds, Object? raw) {
+    if (raw is! List ||
+        raw.length != 8 ||
+        raw.any((v) => v is! num || !v.isFinite)) {
+      return bounds;
+    }
+    final corners = [
+      for (var i = 0; i < 8; i += 2)
+        Offset((raw[i] as num).toDouble(), (raw[i + 1] as num).toDouble()),
+    ];
+    var extent = Rect.fromPoints(corners.first, corners.last);
+    for (var i = 0; i < 4; i++) {
+      final p = corners[i], q = corners[(i + 1) % 4], r = corners[(i + 2) % 4];
+      final a = q - p, b = r - q;
+      if (a.dx * b.dy - a.dy * b.dx <= 0 || !bounds.inflate(2).contains(p)) {
+        return bounds;
+      }
+      extent = extent.expandToInclude(Rect.fromPoints(p, p));
+    }
+    final tolerance = extent.inflate(1);
+    if (!tolerance.contains(bounds.topLeft) ||
+        !tolerance.contains(bounds.bottomRight)) {
+      return bounds;
+    }
+    return OrientedTextBox(bounds, corners);
   }
 }
