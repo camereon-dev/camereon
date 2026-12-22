@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'face_stamp.dart';
 import 'hide_region.dart';
 import 'photo_images.dart';
 
@@ -16,5 +17,12 @@ abstract interface class PhotoProcessor {
   /// [photo] は normalize の結果を使う。空リストも許可する。
   /// 不正な寸法・領域は失敗とし、黙って領域を省かない。
   /// JPEG 再読込後の色には非可逆圧縮による誤差がある。
-  Future<RedactedJpeg> redact(SourcePhoto photo, List<HideRegion> regions);
+  ///
+  /// [stamps]（顔に重ねる画像）は、すべての範囲を塗った後にその上へ描く。
+  /// 透明な部分から元の写真が見えないよう、顔は [regions] でも隠しておく。
+  Future<RedactedJpeg> redact(
+    SourcePhoto photo,
+    List<HideRegion> regions, {
+    List<PlacedStamp> stamps = const [],
+  });
 }

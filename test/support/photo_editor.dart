@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:camera/camera.dart';
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/detection/region_detector.dart';
+import 'package:camereon/core/photo/face_stamp.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_images.dart';
 import 'package:camereon/core/photo/photo_processor.dart';
@@ -49,6 +50,7 @@ class FakeProcessor implements PhotoProcessor {
   late SourcePhoto source;
   late RedactedJpeg jpeg;
   List<HideRegion>? received;
+  List<PlacedStamp>? receivedStamps;
   bool fail = false;
   bool failLoad = false;
   Completer<RedactedJpeg>? pending;
@@ -62,10 +64,12 @@ class FakeProcessor implements PhotoProcessor {
   @override
   Future<RedactedJpeg> redact(
     SourcePhoto photo,
-    List<HideRegion> regions,
-  ) async {
+    List<HideRegion> regions, {
+    List<PlacedStamp> stamps = const [],
+  }) async {
     expect(identical(photo, source), isTrue);
     received = List.of(regions);
+    receivedStamps = List.of(stamps);
     if (fail) throw StateError('processing');
     return pending == null ? jpeg : pending!.future;
   }

@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 
+import 'face_stamp.dart';
 import 'hide_region.dart';
 import 'image_photo_processor.dart';
 import 'photo_images.dart';
@@ -94,8 +95,11 @@ final class FlutterPhotoProcessor implements PhotoProcessor {
   }
 
   @override
-  Future<RedactedJpeg> redact(SourcePhoto photo, List<HideRegion> regions) =>
-      _exporter.redact(photo, regions);
+  Future<RedactedJpeg> redact(
+    SourcePhoto photo,
+    List<HideRegion> regions, {
+    List<PlacedStamp> stamps = const [],
+  }) => _exporter.redact(photo, regions, stamps: stamps);
 }
 
 /// 画素を持つか、どこでも同じようにデコードされる PNG のチャンク。ほか（文字・時刻・

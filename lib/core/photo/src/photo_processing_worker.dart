@@ -4,8 +4,10 @@ import 'package:image/image.dart' as img;
 
 import '../photo_processing_exception.dart';
 import 'frosted_fill.dart';
+import 'stamp_fill.dart';
 
 export 'frosted_fill.dart' show PixelShape;
+export 'stamp_fill.dart' show PixelStamp;
 
 typedef ProcessedPixels = ({Uint8List bytes, int width, int height});
 
@@ -23,13 +25,16 @@ ProcessedPixels normalizePixels(Uint8List bytes, int maxPixels) {
   return _encode(clean, jpeg: false);
 }
 
+/// 隠す範囲を塗ってから、顔に重ねる画像 [stamps] をその上に描く。
+/// 重ねる画像の透明な部分から見えるのは、隠した後の画素だけになる。
 ProcessedPixels redactPixels(
   Uint8List bytes,
   int width,
   int height,
   List<PixelShape> regions,
-  int maxPixels,
-) {
+  int maxPixels, [
+  List<PixelStamp> stamps = const [],
+]) {
   final decoded = _decode(bytes, maxPixels, requireNormalized: true);
   if (width <= 0 ||
       height <= 0 ||
@@ -38,8 +43,20 @@ ProcessedPixels redactPixels(
       (decoded.exif.imageIfd.orientation ?? 1) != 1) {
     throw const PhotoProcessingException(PhotoProcessingFailure.invalidSource);
   }
-  final clean = copyPixels(decoded);
-  return _encode(paintRegions(clean, regions), jpeg: true);
+  if (!stamps.every(isValidStamp)) {
+    throw const PhotoProcessingException(PhotoProcessingFailure.invalidRegion);
+  }
+  final clean = paintRegions(copyPixels(decoded), regions);
+  if (stamps.isNotEmpty) {
+    paintStamps(
+      clean.toUint8List(),
+      clean.width,
+      clean.height,
+      clean.numChannels,
+      stamps,
+    );
+  }
+  return _encode(clean, jpeg: true);
 }
 
 img.Image _decode(

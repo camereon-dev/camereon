@@ -1,10 +1,12 @@
 import 'dart:ui';
 
+import 'package:camereon/core/photo/face_stamp.dart';
 import 'package:camereon/core/photo/hide_region.dart';
 import 'package:camereon/core/photo/photo_saver.dart';
 import 'package:camereon/usecases/save_redacted_photo.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../support/face_stamps.dart';
 import '../support/photo_editor.dart';
 
 class _ThrowingSaver implements PhotoSaver {
@@ -37,6 +39,20 @@ void main() {
     expect(jpeg, same(processor.jpeg));
     expect(saver.received, same(processor.jpeg));
     expect(processor.received, regions);
+  });
+
+  test('顔に重ねる画像も一緒に焼き込む', () async {
+    final stamp = testStamp();
+    addTearDown(stamp.dispose);
+    final placed = [PlacedStamp(stamp, const Rect.fromLTWH(5, 5, 50, 50))];
+    final (:outcome, jpeg: _) = await SaveRedactedPhoto(processor, saver)(
+      processor.source,
+      regions,
+      stamps: placed,
+    );
+    expect(outcome, SaveOutcome.saved);
+    expect(processor.received, regions);
+    expect(processor.receivedStamps, placed);
   });
 
   test('reports why a save failed, and returns no photo', () async {
