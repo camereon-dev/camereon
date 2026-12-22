@@ -6,6 +6,7 @@ import 'dart:ui';
 import 'package:camera/camera.dart';
 import 'package:camereon/core/analysis/face_detection.dart';
 import 'package:camereon/core/detection/address_detection_mode.dart';
+import 'package:camereon/core/detection/email_detector.dart';
 import 'package:camereon/core/detection/japanese_phone_number_detector.dart';
 import 'package:camereon/core/detection/region_detector.dart';
 import 'package:camereon/core/photo/stamp_image.dart';
@@ -416,6 +417,51 @@ void main() {
       expect(viewModel.photoStamps, hasLength(1));
       viewModel.undo();
       expect(viewModel.stamps, isEmpty);
+    });
+
+    test('斜めのメールを写真に切り替えても行全体を同じ形で隠して保存する', () async {
+      const email = 'abc@example.org';
+      final angled = emailCandidates(
+        [
+          [
+            for (var i = 0; i < email.length; i++)
+              (
+                text: email[i],
+                bounds: Rect.fromLTWH(12 + 10.0 * i, 10 + 4.0 * i, 10, 12),
+              ),
+          ],
+        ],
+        200,
+        100,
+      ).single;
+      expect(angled.region.shape, HideShape.polygon);
+      text.candidates.add(angled);
+      final vm = await detected(autoHide: {CandidateKind.email});
+      expect(vm.selected, {angled});
+      expect(vm.targetFrame(angled), isTrue);
+      picker.result = Uint8List.fromList([1, 2, 3]);
+      expect(await vm.stampPhoto(), StampPhotoOutcome.applied);
+      expect(vm.regions, [angled.region]);
+      expect(await vm.save(), SaveOutcome.saved);
+      expect(processor.received, [angled.region]);
+      final stamp = processor.receivedStamps!.single;
+      expect(stamp.region, angled.region);
+      final path = angled.region.toPath();
+      for (final corner in [
+        stamp.rect.topLeft,
+        stamp.rect.topRight,
+        stamp.rect.bottomLeft,
+        stamp.rect.bottomRight,
+      ]) {
+        expect(
+          path.contains(Offset.lerp(corner, stamp.rect.center, .001)!),
+          isTrue,
+        );
+      }
+      expect(vm.applyStamp(null), isTrue);
+      expect(vm.stamps, isEmpty);
+      expect(vm.regions, [angled.region]);
+      expect(vm.canShare, isFalse);
     });
 
     test('顔と番号を別々に置き換え、住所と番号の隠す範囲も保存する', () async {

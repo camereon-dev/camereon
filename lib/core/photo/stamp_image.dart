@@ -58,19 +58,25 @@ ui.Rect stampRect(HideRegion face, {double scale = 1.1}) {
   return ui.Rect.fromCenter(center: bounds.center, width: side, height: side);
 }
 
-/// 長い文字列でも隣の行にかからないよう、帯の短辺に収める。
+/// 写真の端で切れた斜めの帯でも、正方形の四隅まで内側に収める。
 ui.Rect _textStampRect(HideRegion region) {
   final bounds = region.toRect();
   var side = math.min(bounds.width, bounds.height);
   final points = region.points;
+  // 文字の帯は凸多角形なので、頂点の平均は必ず帯の中にある。
+  final center = points.isEmpty
+      ? bounds.center
+      : points.reduce((a, b) => a + b) / points.length.toDouble();
   for (var i = 0; i < points.length; i++) {
     final edge = points[(i + 1) % points.length] - points[i];
-    if (edge.distance == 0) continue;
-    final normal = ui.Offset(-edge.dy, edge.dx) / edge.distance;
-    final offsets = points.map((p) => p.dx * normal.dx + p.dy * normal.dy);
-    side = math.min(side, offsets.reduce(math.max) - offsets.reduce(math.min));
+    final span = edge.dx.abs() + edge.dy.abs();
+    if (span == 0) continue;
+    // 辺に最も近い角がちょうど辺に触れるときの一辺の長さ。
+    final delta = center - points[i];
+    final cross = edge.dx * delta.dy - edge.dy * delta.dx;
+    side = math.min(side, 2 * cross.abs() / span);
   }
-  return ui.Rect.fromCenter(center: bounds.center, width: side, height: side);
+  return ui.Rect.fromCenter(center: center, width: side, height: side);
 }
 
 /// 枠に重ねる画像を作る。画面の描画と同じ仕組みで画素にする。

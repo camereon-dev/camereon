@@ -80,7 +80,9 @@ void main() {
     addTearDown(stamp.dispose);
     final rect = PlacedStamp(stamp, region, text: true).rect;
     expect(rect.center, region.toRect().center);
-    expect(rect.width, closeTo(16.16, .01));
+    // 上辺の傾きは 0.4。右上の角が帯の上辺にちょうど触れる。
+    expect(rect.top, closeTo(10 + .4 * (rect.right - 20), .001));
+    expect(rect.bottom, closeTo(25 + .4 * (rect.left - 14), .001));
   });
 
   group('paintStamps', () {
