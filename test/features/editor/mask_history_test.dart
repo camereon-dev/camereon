@@ -119,6 +119,17 @@ void main() {
       expect(history.stamps, {face: cat});
     });
 
+    test('すりガラスを再選択すると、その枠に使った消しゴムを覆い直す', () {
+      final history = MaskHistory()..reset([address, face]);
+      history.addStroke(stroke(const Offset(20, 20), reveal: true));
+      expect(history.stamp({face}, null), isFalse);
+      expect(history.stamp({address}, null), isTrue);
+      expect(history.regions.last, address.region);
+      expect(history.stamp({address}, null), isFalse);
+      history.undo();
+      expect(history.regions.last.reveal, isTrue);
+    });
+
     test('消しゴムを使った後にすりガラスに戻しても穴が開かない', () {
       final cat = testStamp();
       addTearDown(cat.dispose);

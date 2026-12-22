@@ -35,9 +35,8 @@ class StampSelection {
     return values.length == 1 ? values.single : null;
   }
 
-  bool frosted(Set<RegionCandidate> targets) => targets.every(
-    (c) => _history.selected.contains(c) && !_history.stamps.containsKey(c),
-  );
+  bool frosted(Set<RegionCandidate> targets) =>
+      targets.every(_history.isFrosted);
 
   void select(RegionCandidate? target) {
     cancel();

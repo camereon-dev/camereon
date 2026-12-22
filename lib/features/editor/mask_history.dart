@@ -44,6 +44,24 @@ class MaskSnapshot {
     ].reversed.toList(growable: false);
   }
 
+  /// 後から使った消しゴムで穴が開いた可能性のある枠は、隠し直せるようにする。
+  late final Set<RegionCandidate> erased = _erasedFrames();
+
+  Set<RegionCandidate> _erasedFrames() {
+    final erasers = <HideRegion>[];
+    final affected = <RegionCandidate>{};
+    for (final mask in masks.reversed) {
+      if (mask.region.reveal) {
+        erasers.add(mask.region);
+      } else if (mask.candidate case final candidate?) {
+        if (erasers.any((e) => e.toRect().overlaps(mask.region.toRect()))) {
+          affected.add(candidate);
+        }
+      }
+    }
+    return affected;
+  }
+
   MaskSnapshot hide(Iterable<RegionCandidate> candidates) => MaskSnapshot([
     ...masks,
     for (final candidate in candidates)
@@ -135,11 +153,18 @@ class MaskHistory {
     return true;
   }
 
+  bool isFrosted(RegionCandidate frame) =>
+      selected.contains(frame) &&
+      !stamps.containsKey(frame) &&
+      !_current.erased.contains(frame);
+
   /// [targets] を隠して [stamp] を重ねる（null ならすりガラスに戻す）。
   /// すでにそのとおりなら取り消しの手を増やさない。変わったかを返す。
   bool stamp(Set<RegionCandidate> targets, StampImage? stamp) {
     if (targets.isEmpty ||
-        targets.every((f) => selected.contains(f) && stamps[f] == stamp)) {
+        targets.every(
+          (f) => stamp == null ? isFrosted(f) : stamps[f] == stamp,
+        )) {
       return false;
     }
     _apply(_current.stamp(targets, stamp));
