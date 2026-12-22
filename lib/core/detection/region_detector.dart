@@ -5,6 +5,7 @@ import '../photo/photo_images.dart';
 enum CandidateKind {
   address('住所'),
   phone('番号'),
+  email('メールアドレス'),
   face('顔');
 
   const CandidateKind(this.label);

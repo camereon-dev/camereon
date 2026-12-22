@@ -1,15 +1,15 @@
 import 'dart:math' as math;
 import 'dart:ui';
 
-import '../photo/hide_region.dart';
+import 'text_region.dart';
 import 'region_detector.dart';
 import 'src/financial_numbers.dart';
 import 'src/number_line.dart';
 
-/// The existing OCR supplies these glyphs; no extra native OCR call is made.
+/// 住所と同じ OCR の結果を使う。
 typedef PhoneGlyph = ({String text, Rect bounds});
 
-/// Short, labelled local numbers are offered without being hidden by default.
+/// ラベル付きの短い市内番号は手動で隠せる候補にする。
 class PhoneNumberCandidate extends RegionCandidate {
   const PhoneNumberCandidate({
     required super.region,
@@ -62,8 +62,7 @@ NumberLine _line(List<PhoneGlyph> glyphs) {
         text.write('\t');
         positions.add(null);
       } else if (gap > height * .55) {
-        // Leave room for the side bearings of narrow and full-width digits.
-        // Only larger gaps create numeric fragments when OCR omits spaces.
+        // 細い数字の余白で途切れないよう、大きい隙間だけを区切りにする。
         text.write(' ');
         positions.add(null);
       }
@@ -134,8 +133,7 @@ _JoinableLine? _join(_JoinableLine left, _JoinableLine right) {
   ));
 }
 
-// OCR may return parts of one printed row as separate observations. Cache the
-// edge fragments so each nearby-line comparison avoids rescanning the text.
+// 一行が分割される場合に備え、両端の数字を先に調べておく。
 List<NumberLine> _joinNearbyLines(List<NumberLine> lines) {
   final edges = lines.map(_joinable).toList();
   final joined = <NumberLine>[];
@@ -151,7 +149,7 @@ List<NumberLine> _joinNearbyLines(List<NumberLine> lines) {
       if (merged == null) continue;
       current = merged;
       consumed.add(j);
-      // The merged observation may now reach an earlier, skipped neighbor.
+      // 連結で届くようになった別の断片も探す。
       j = i;
     }
     joined.add(current.line);
@@ -159,8 +157,7 @@ List<NumberLine> _joinNearbyLines(List<NumberLine> lines) {
   return joined;
 }
 
-// Spaces join nearby chunks of 3+ digits, with exceptions for +81, 03/06
-// fixed-line notation, and card numbers with a valid check digit.
+// 短い区切りは国際番号・固定電話・検査数字が正しいカードだけで認める。
 String _numberText(NumberLine line) {
   final units = line.text.codeUnits.toList();
   final shortChunkRuns = _numbers.allMatches(line.text).where((match) {
@@ -183,7 +180,7 @@ String _numberText(NumberLine line) {
             (before.group(0)!.length >= 3 && after.group(0)!.length >= 3)) &&
         a != null &&
         b != null &&
-        // Vision can return the same word bounds for multiple characters.
+        // Vision が単語内の各文字に同じ枠を返す場合がある。
         (a == b || _nearby(a, b))) {
       continue;
     }
@@ -195,15 +192,14 @@ String _numberText(NumberLine line) {
 }
 
 bool _automaticallyMaskNumber(String number) {
-  // Prefer recall over exact telephone-format validation, including IDs.
+  // 管理番号も含め、長い数字の見落としを防ぐ。
   if (number.length >= 9) return true;
   return RegExp(r'^0(?:50|60|70|80|90)[0-9]{4,5}$').hasMatch(number);
 }
 
 typedef _NumberMatch = ({Match match, bool financial});
 
-/// Labelled card and bank-account numbers first, then the other number runs
-/// that they do not already cover.
+/// ラベル付きのカード・口座番号を優先し、重複を除く。
 Iterable<_NumberMatch> _numberMatches(
   NumberLine line,
   FinancialNumbers financialNumbers,
@@ -220,10 +216,7 @@ Iterable<_NumberMatch> _numberMatches(
   }
 }
 
-/// Long numbers, labelled card and bank-account numbers, and 7/8 digits with
-/// a mobile/IP prefix are automatically selected. Labelled local phone numbers
-/// remain optional.
-/// OCR text is never retained in results.
+/// 長い番号や携帯・IP 電話の一部を自動で隠し、認識文字列は保持しない。
 List<PhoneNumberCandidate> japanesePhoneNumberCandidates(
   List<List<PhoneGlyph>> lines,
   int imageWidth,
@@ -263,7 +256,7 @@ List<PhoneNumberCandidate> japanesePhoneNumberCandidates(
                 math.max(24, previous.bounds.height * 2);
       }
       final complete = financial || _automaticallyMaskNumber(number);
-      // A guessed O/o correction must satisfy an automatic masking rule.
+      // O を 0 に読み替えるのは自動で隠す根拠がある場合に限る。
       if (RegExp(r'[Oo]').hasMatch(match.group(0)!) && !complete) continue;
       final local =
           labelled &&
@@ -271,10 +264,11 @@ List<PhoneNumberCandidate> japanesePhoneNumberCandidates(
           RegExp(r'^[1-9][0-9]{6,7}$').hasMatch(number) &&
           !dateLike.hasMatch(match.group(0)!.replaceAll(' ', ''));
       if (!complete && !local) continue;
-      final region = HideRegion.fromRect(
-        box.inflate(math.max(2, box.height * .15)),
-        imageWidth: imageWidth,
-        imageHeight: imageHeight,
+      final region = textRegion(
+        line.positions.getRange(match.start, match.end).whereType<Rect>(),
+        imageWidth,
+        imageHeight,
+        relativePadding: .15,
       );
       if (region == null || result.any((c) => c.region == region)) continue;
       result.add(

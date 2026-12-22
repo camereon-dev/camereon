@@ -155,6 +155,33 @@ void main() {
       expect(processor.received, isEmpty);
     });
 
+    for (final auto in [true, false]) {
+      test('メールの自動選択が $auto のときも、2件を個別に切り替えて保存できる', () async {
+        final first = candidate(
+          CandidateKind.email,
+          const Rect.fromLTRB(10, 60, 80, 75),
+        );
+        final second = candidate(
+          CandidateKind.email,
+          const Rect.fromLTRB(100, 60, 180, 75),
+        );
+        text.candidates.addAll([first, second]);
+        final viewModel = await detected(
+          autoHide: {if (auto) CandidateKind.email else CandidateKind.phone},
+        );
+        expect(
+          viewModel.candidates.where((c) => c.kind == CandidateKind.email),
+          [first, second],
+        );
+        expect(viewModel.selected, auto ? {first, second} : isEmpty);
+        viewModel.toggle({auto ? first : second});
+        expect(viewModel.selected, {second});
+        expect(await viewModel.save(), SaveOutcome.saved);
+        expect(processor.received, [second.region]);
+        expect(saver.received, same(processor.jpeg));
+      });
+    }
+
     test('full numbers hide; optional ones only on request', () async {
       final full = PhoneNumberCandidate(
         region: region(const Rect.fromLTRB(10, 60, 90, 75)),

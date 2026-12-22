@@ -35,7 +35,11 @@ void main() {
       ..setShowGrid(true);
     expect(changes, 4);
     final current = viewModel.current;
-    expect(current.autoHideKinds, {CandidateKind.address, CandidateKind.phone});
+    expect(current.autoHideKinds, {
+      CandidateKind.address,
+      CandidateKind.phone,
+      CandidateKind.email,
+    });
     expect(current.addressMode, AddressDetectionMode.addressOnly);
     expect(current.resolution, CameraResolution.uhd);
     expect(current.showGrid, isTrue);

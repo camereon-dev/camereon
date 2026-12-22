@@ -1,6 +1,8 @@
 package dev.camereon.camereon.demo
 
 import android.graphics.Bitmap
+import android.graphics.Point
+import android.graphics.Rect
 import android.os.Handler
 import android.os.Looper
 import com.google.android.gms.tasks.Tasks
@@ -12,7 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
-/** Bundled, offline OCR; recognized text is never logged or written to disk. */
+/** 認識文字列を端末内のメモリにだけ保持する。 */
 internal class JapaneseOcrChannel(messenger: BinaryMessenger) {
     private val channel = MethodChannel(messenger, "dev.camereon/japanese_ocr")
     private val worker = Executors.newSingleThreadExecutor()
@@ -46,16 +48,13 @@ internal class JapaneseOcrChannel(messenger: BinaryMessenger) {
                             val allLines = recognized.textBlocks.flatMap { it.lines }
                             val lines = allLines.take(1000).map { line ->
                                 line.elements.flatMap { element ->
-                                    element.symbols.mapNotNull { symbol ->
-                                        symbol.boundingBox?.let { box ->
-                                            val left = box.left.coerceIn(0, width)
-                                            val top = box.top.coerceIn(0, height)
-                                            val right = box.right.coerceIn(0, width)
-                                            val bottom = box.bottom.coerceIn(0, height)
-                                            if (left >= right || top >= bottom) null else mapOf(
-                                                "text" to symbol.text,
-                                                "box" to listOf(left, top, right, bottom))
-                                        }
+                                    val glyphs = element.symbols.mapNotNull { symbol ->
+                                        glyph(symbol.text, symbol.boundingBox, symbol.cornerPoints, width, height)
+                                    }
+                                    // 文字単位で位置が取れない場合も単語を丸ごと保護する。
+                                    glyphs.ifEmpty {
+                                        listOfNotNull(glyph(element.text, element.boundingBox,
+                                            element.cornerPoints, width, height))
                                     }
                                 }
                             }
@@ -76,6 +75,21 @@ internal class JapaneseOcrChannel(messenger: BinaryMessenger) {
                 }
             }
         }
+    }
+
+    private fun glyph(
+        text: String, box: Rect?, corners: Array<Point>?, width: Int, height: Int,
+    ): Map<String, Any>? {
+        if (box == null || text.isEmpty()) return null
+        val left = box.left.coerceIn(0, width)
+        val top = box.top.coerceIn(0, height)
+        val right = box.right.coerceIn(0, width)
+        val bottom = box.bottom.coerceIn(0, height)
+        if (left >= right || top >= bottom) return null
+        val result = mutableMapOf<String, Any>(
+            "text" to text, "box" to listOf(left, top, right, bottom))
+        if (corners?.size == 4) result["corners"] = corners.flatMap { listOf(it.x, it.y) }
+        return result
     }
 
     fun close() {

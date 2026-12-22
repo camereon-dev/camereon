@@ -67,7 +67,7 @@ void main() {
       CameraResolution.fullHd,
     );
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('camera-grid-setting')),
+      find.byKey(const ValueKey('camera-grid-setting')).hitTestable(),
       100,
     );
     expect(switchOn(tester, 'camera-grid-setting'), isFalse);
@@ -80,6 +80,7 @@ void main() {
     expect(settings.value.autoHideKinds, {
       CandidateKind.address,
       CandidateKind.phone,
+      CandidateKind.email,
     });
     expect(switchOn(tester, 'auto-hide-face'), isFalse);
     expect(find.text('地名があれば隠す'), findsOneWidget);
@@ -93,12 +94,16 @@ void main() {
     await tester.tap(find.text('住所を探さない'));
     await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(settings.value.autoHideKinds, {CandidateKind.phone});
+    expect(settings.value.autoHideKinds, {
+      CandidateKind.phone,
+      CandidateKind.email,
+    });
 
     await tester.tap(find.byKey(const ValueKey('auto-hide-face')));
     await tester.pump();
     expect(settings.value.autoHideKinds, {
       CandidateKind.phone,
+      CandidateKind.email,
       CandidateKind.face,
     });
     await settings.saved;
@@ -138,12 +143,14 @@ void main() {
 
   testWidgets('camera settings change resolution and grid', (tester) async {
     await open(tester);
-    await tester.tap(find.byKey(const ValueKey('resolution-uhd')));
+    final uhd = find.byKey(const ValueKey('resolution-uhd'));
+    await tester.scrollUntilVisible(uhd.hitTestable(), 100);
+    await tester.tap(uhd);
     await tester.pump();
     expect(settings.value.resolution, CameraResolution.uhd);
 
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('camera-grid-setting')),
+      find.byKey(const ValueKey('camera-grid-setting')).hitTestable(),
       100,
     );
     await tester.tap(find.byKey(const ValueKey('camera-grid-setting')));
@@ -174,7 +181,7 @@ void main() {
       CameraResolution.hd,
     );
     await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('camera-grid-setting')),
+      find.byKey(const ValueKey('camera-grid-setting')).hitTestable(),
       100,
     );
     expect(switchOn(tester, 'camera-grid-setting'), isTrue);
