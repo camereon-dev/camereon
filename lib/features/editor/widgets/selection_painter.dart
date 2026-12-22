@@ -10,13 +10,14 @@ import '../live_stroke.dart';
 /// 見せない。消しゴムの線は、それより前に描いたものをすべて切り抜く。
 class SelectionPainter extends CustomPainter {
   SelectionPainter({
-    required this.regions,
+    required List<HideRegion> regions,
     required this.imageWidth,
     required this.imageHeight,
     this.patches = const {},
     this.stamps = const [],
     LiveStroke? live,
-  }) : _live = live,
+  }) : regions = protectedRegions(regions, stamps),
+       _live = live,
        super(repaint: live);
   final List<HideRegion> regions;
   final Map<HideRegion, FrostedPatch> patches;
@@ -78,7 +79,18 @@ class SelectionPainter extends CustomPainter {
       if (!live.reveal) {
         _stroke(canvas, live.points, live.radius + rim, false, _rim);
       }
+      canvas.save();
+      if (live.reveal) {
+        // 指を離す前も、置き換え中の部分は元に戻さない。
+        for (final s in stamps) {
+          final outside = s.region.toPath()
+            ..addRect(bounds)
+            ..fillType = PathFillType.evenOdd;
+          canvas.clipPath(outside, doAntiAlias: false);
+        }
+      }
       _stroke(canvas, live.points, live.radius, live.reveal);
+      canvas.restore();
     }
     canvas.restore();
     for (final placed in stamps) {

@@ -78,6 +78,13 @@ void main() {
       expect(at(pixels, 20, 15, 10), [128, 128, 128]);
     });
 
+    test('拡大した画像の左上に隣の画素の色が混ざらない', () {
+      final pixels = gray(10, 10);
+      final stamp = solid(2, 255, 0, 0, 255)..fillRange(0, 4, 0);
+      paintStamps(pixels, 10, 10, 3, [pixelStampOf(0, 0, 10, stamp, 2)]);
+      expect(at(pixels, 10, 0, 0), [128, 128, 128]);
+    });
+
     test('透明な部分は下の画素を残し、半透明は混ぜる', () {
       final pixels = gray(10, 10);
       paintStamps(pixels, 10, 10, 3, [
@@ -144,6 +151,26 @@ void main() {
       expect(centre.b, greaterThan(150));
     });
 
+    test('消しゴムの後も透明な画像の下には元の顔が残らない', () async {
+      final stamp = testStamp()..rgba.fillRange(0, 16, 0);
+      addTearDown(stamp.dispose);
+      final erased = HideRegion.stroke(
+        [const ui.Offset(60, 40)],
+        10,
+        imageWidth: 120,
+        imageHeight: 80,
+        reveal: true,
+      )!;
+      final jpeg = await ImagePhotoProcessor().redact(
+        photoWithFace(),
+        [face, erased],
+        stamps: [PlacedStamp(stamp, face)],
+      );
+      final centre = img.decodeJpg(jpeg.bytes)!.getPixel(60, 40);
+      expect(centre.r, lessThan(150));
+      expect(centre.b, greaterThan(150));
+    });
+
     test('不透明な画像は隠した顔の上に描かれて保存される', () async {
       final photo = photoWithFace();
       final stamp = testStamp(side: 4, red: 250);
@@ -151,7 +178,7 @@ void main() {
       final jpeg = await ImagePhotoProcessor().redact(
         photo,
         [face],
-        stamps: [PlacedStamp(stamp, stampRect(face))],
+        stamps: [PlacedStamp(stamp, face)],
       );
       final saved = img.decodeJpg(jpeg.bytes)!;
       final centre = saved.getPixel(60, 40);

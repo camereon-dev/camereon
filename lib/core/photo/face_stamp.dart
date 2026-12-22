@@ -30,9 +30,24 @@ class FaceStamp {
 /// 写真の上の [rect]（[SourcePhoto] の画素座標）に [stamp] を描く。
 @immutable
 class PlacedStamp {
-  const PlacedStamp(this.stamp, this.rect);
+  PlacedStamp(this.stamp, this.region) : rect = stampRect(region);
   final FaceStamp stamp;
+  final HideRegion region;
   final ui.Rect rect;
+}
+
+/// 透明な部分から元の写真が見えないよう、置き換え中の枠は消しゴムより後に塗る。
+List<HideRegion> protectedRegions(
+  List<HideRegion> regions,
+  List<PlacedStamp> stamps,
+) {
+  if (stamps.isEmpty) return regions;
+  final protected = {for (final s in stamps) s.region};
+  return [
+    for (final region in regions)
+      if (!protected.contains(region)) region,
+    ...protected,
+  ];
 }
 
 /// 顔の範囲を覆う正方形。隠す形より少し大きくして、髪や輪郭まで覆う。

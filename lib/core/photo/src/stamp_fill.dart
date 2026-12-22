@@ -43,13 +43,13 @@ void paintStamps(
       final v = (y + .5 - s.top) * scale - .5;
       if (v < -.5 || v > last + .5) continue;
       final v0 = v.floor().clamp(0, last);
-      final v1 = (v0 + 1).clamp(0, last);
+      final v1 = (v.floor() + 1).clamp(0, last);
       final fy = (v - v.floor()).clamp(0.0, 1.0);
       for (var x = left; x < right; x++) {
         final u = (x + .5 - s.left) * scale - .5;
         if (u < -.5 || u > last + .5) continue;
         final u0 = u.floor().clamp(0, last);
-        final u1 = (u0 + 1).clamp(0, last);
+        final u1 = (u.floor() + 1).clamp(0, last);
         final fx = (u - u.floor()).clamp(0.0, 1.0);
         final rgba = s.rgba;
         // 大きな顔では数百万画素を回すので、4点の読み出しは関数にせず並べる

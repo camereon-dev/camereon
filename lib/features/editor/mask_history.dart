@@ -26,7 +26,7 @@ class MaskSnapshot {
   /// [stamps] を描く位置。範囲を塗った後に、この順に重ねる。
   late final List<PlacedStamp> placedStamps = List.unmodifiable([
     for (final MapEntry(:key, :value) in stamps.entries)
-      PlacedStamp(value, stampRect(key.region)),
+      PlacedStamp(value, key.region),
   ]);
   late final Set<RegionCandidate> selected = {
     for (final mask in masks) ?mask.candidate,
@@ -65,7 +65,8 @@ class MaskSnapshot {
 
   /// [faces] を隠し、上に [stamp] を重ねる。null ならすりガラスだけに戻す。
   MaskSnapshot stamp(Set<RegionCandidate> faces, FaceStamp? stamp) {
-    final hidden = hide(faces);
+    // すりガラスに戻した後も、それ以前の消しゴムで穴が開かないようにする。
+    final hidden = show(faces).hide(faces);
     return MaskSnapshot(hidden.masks, {
       for (final MapEntry(:key, :value) in stamps.entries)
         if (!faces.contains(key)) key: value,

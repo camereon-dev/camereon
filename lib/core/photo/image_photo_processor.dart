@@ -48,7 +48,7 @@ final class ImagePhotoProcessor implements PhotoProcessor {
       bytes,
       photo.width,
       photo.height,
-      [for (final r in regions) pixelShape(r)],
+      [for (final r in protectedRegions(regions, stamps)) pixelShape(r)],
       [for (final s in stamps) pixelStamp(s)],
       maxPixels,
     );

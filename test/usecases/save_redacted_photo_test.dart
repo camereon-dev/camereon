@@ -44,7 +44,7 @@ void main() {
   test('顔に重ねる画像も一緒に焼き込む', () async {
     final stamp = testStamp();
     addTearDown(stamp.dispose);
-    final placed = [PlacedStamp(stamp, const Rect.fromLTWH(5, 5, 50, 50))];
+    final placed = [PlacedStamp(stamp, regions.single)];
     final (:outcome, jpeg: _) = await SaveRedactedPhoto(processor, saver)(
       processor.source,
       regions,

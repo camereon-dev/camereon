@@ -93,7 +93,7 @@ void main() {
       outer,
     ]);
     expect(candidatesAt(const Offset(150, 50), 1, [outer, inner]), [outer]);
-    // Near but outside a frame, within the touch tolerance on screen.
+    // 枠の外側でも画面上の許容幅の中なら選べる。
     expect(candidatesAt(const Offset(64, 50), 1, [inner]), [inner]);
     expect(candidatesAt(const Offset(64, 50), 4, [inner]), isEmpty);
   });
@@ -117,6 +117,17 @@ void main() {
       expect(history.stamps, isEmpty);
       history.redo();
       expect(history.stamps, {face: cat});
+    });
+
+    test('消しゴムを使った後にすりガラスに戻しても穴が開かない', () {
+      final cat = testStamp();
+      addTearDown(cat.dispose);
+      final history = MaskHistory()..reset([face]);
+      history.stamp({face}, cat);
+      history.addStroke(stroke(const Offset(120, 40), reveal: true));
+      history.stamp({face}, null);
+      expect(history.regions.last, face.region);
+      expect(history.stamps, isEmpty);
     });
 
     test('顔ごとに違う画像を付け、すりガラスに戻せる', () {
