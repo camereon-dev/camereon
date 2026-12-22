@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <!-- CI の公開時に PR ごとのパス（/camereon/pr/<番号>/）へ書き換える -->
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="camereon の画面を並べて確かめる、PR ごとの Web プレビュー">
+  <!-- PR ごとの確認用なので検索に載せない -->
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#000000">
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <title>camereon 画面プレビュー</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #101411; }
+    #loading {
+      position: fixed; inset: 0; display: grid; place-items: center;
+      color: #c4c8c2; font: 14px system-ui, sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div id="loading">画面プレビューを読み込んでいます…</div>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

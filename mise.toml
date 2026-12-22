@@ -7,10 +7,14 @@ java = "temurin-25"
 description = "PR 前の確認（format・analyze・widget test）"
 run = [
   "flutter pub get --enforce-lockfile",
-  "dart format --output=none --set-exit-if-changed lib test integration_test",
+  "dart format --output=none --set-exit-if-changed lib test integration_test web_preview",
   "flutter analyze",
   "flutter test",
 ]
+
+[tasks.web-preview]
+description = "撮影・編集・設定・写真一覧を Chrome で並べて開く（docs/web-preview.md）"
+run = "flutter run -d chrome -t web_preview/main.dart"
 
 [tasks.device-test]
 description = "接続中の Android 端末・エミュレーターで起動・編集・保存テスト"

@@ -10,10 +10,14 @@ class CamereonApp extends StatelessWidget {
     super.key,
     required this.services,
     required this.settings,
+    this.navigatorKey,
   });
 
   final AppServices services;
   final SettingsRepository settings;
+
+  /// Web プレビューが、カメラの上に確かめたい画面を開くために使う。
+  final GlobalKey<NavigatorState>? navigatorKey;
 
   @override
   Widget build(BuildContext context) {
@@ -21,6 +25,7 @@ class CamereonApp extends StatelessWidget {
       services: services,
       settings: settings,
       child: MaterialApp(
+        navigatorKey: navigatorKey,
         title: 'camereon',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
